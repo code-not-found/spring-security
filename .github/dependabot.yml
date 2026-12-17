@@ -1,0 +1,20 @@
+version: 2
+updates:
+  - package-ecosystem: maven
+    directories:
+      - "/"
+      - "/spring-security-*"
+    schedule:
+      interval: weekly
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+      # one PR per major update across all directories, instead of one per directory
+      maven-major:
+        update-types: [major]
+        group-by: dependency-name
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly

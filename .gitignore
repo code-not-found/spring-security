@@ -1,0 +1,35 @@
+# Maven
+target/
+dependency-reduced-pom.xml
+.flattened-pom.xml
+
+# Logs and JVM crash dumps
+*.log
+hs_err_pid*
+replay_pid*
+
+# Eclipse and Spring Tools
+.classpath
+.project
+.settings/
+.factorypath
+.springBeans
+.sts4-cache/
+bin/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# VS Code
+.vscode/
+
+# Sonar
+.scannerwork/
+.sonar/
+
+# OS
+.DS_Store
+Thumbs.db
