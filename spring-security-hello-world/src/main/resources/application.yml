@@ -1,9 +1,9 @@
 spring:
   security:
     user:
-      name: user
-      password: secret
-      roles: USER
+      name: admin
+      password: s3cr3t
+      roles: ADMIN
 
 logging:
   level:

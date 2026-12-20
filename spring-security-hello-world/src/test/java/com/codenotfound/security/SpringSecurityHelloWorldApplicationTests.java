@@ -31,7 +31,7 @@ class SpringSecurityHelloWorldApplicationTests {
     mockMvc.perform(get("/welcome"))
         .andExpect(status().isOk())
         .andExpect(view().name("hello"))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Spring Security Hello World")));
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("<title>Welcome Page</title>")));
   }
 
   @Test
@@ -64,21 +64,21 @@ class SpringSecurityHelloWorldApplicationTests {
 
   @Test
   void validLoginAuthenticatesTheUser() throws Exception {
-    mockMvc.perform(formLogin().user("user").password("secret"))
-        .andExpect(authenticated().withUsername("user").withRoles("USER"))
+    mockMvc.perform(formLogin().user("admin").password("s3cr3t"))
+        .andExpect(authenticated().withUsername("admin").withRoles("ADMIN"))
         .andExpect(redirectedUrl("/"));
   }
 
   @Test
   void wrongPasswordIsRejected() throws Exception {
-    mockMvc.perform(formLogin().user("user").password("wrong"))
+    mockMvc.perform(formLogin().user("admin").password("wrong"))
         .andExpect(unauthenticated())
         .andExpect(redirectedUrl("/login?error"));
   }
 
   @Test
   void unknownUserIsRejected() throws Exception {
-    mockMvc.perform(formLogin().user("nobody").password("secret"))
+    mockMvc.perform(formLogin().user("unknown").password("s3cr3t"))
         .andExpect(unauthenticated())
         .andExpect(redirectedUrl("/login?error"));
   }
@@ -90,36 +90,36 @@ class SpringSecurityHelloWorldApplicationTests {
         .andExpect(redirectedUrl("/login"));
 
     mockMvc.perform(post("/login").session(session).with(csrf())
-        .param("username", "user").param("password", "secret"))
+        .param("username", "admin").param("password", "s3cr3t"))
         .andExpect(authenticated())
         .andExpect(redirectedUrl("http://localhost/admin?continue"));
   }
 
   @Test
   void adminPageGreetsTheLoggedInUser() throws Exception {
-    mockMvc.perform(get("/admin").with(user("user").roles("USER")))
+    mockMvc.perform(get("/admin").with(user("admin").roles("ADMIN")))
         .andExpect(status().isOk())
         .andExpect(view().name("admin"))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Welcome <span>user</span>")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("Welcome <span>admin</span>")))
         .andExpect(content().string(org.hamcrest.Matchers.containsString("action=\"/logout\"")));
   }
 
   @Test
-  void adminPageIsForbiddenForAUserWithoutTheRoleUser() throws Exception {
-    mockMvc.perform(get("/admin").with(user("guest").roles("GUEST")))
+  void adminPageIsForbiddenForAUserWithoutTheRoleAdmin() throws Exception {
+    mockMvc.perform(get("/admin").with(user("user").roles("USER")))
         .andExpect(status().isForbidden());
   }
 
   @Test
   void logoutEndsTheSession() throws Exception {
-    mockMvc.perform(post("/logout").with(user("user").roles("USER")).with(csrf()))
+    mockMvc.perform(post("/logout").with(user("admin").roles("ADMIN")).with(csrf()))
         .andExpect(unauthenticated())
         .andExpect(redirectedUrl("/login?logout"));
   }
 
   @Test
   void logoutWithoutCsrfTokenIsForbidden() throws Exception {
-    mockMvc.perform(post("/logout").with(user("user").roles("USER")))
+    mockMvc.perform(post("/logout").with(user("admin").roles("ADMIN")))
         .andExpect(status().isForbidden());
   }
 }

@@ -13,7 +13,7 @@ public class SecurityConfig {
   @Bean
   SecurityFilterChain securityFilterChain(HttpSecurity http) {
     http.authorizeHttpRequests(requests -> requests
-        .requestMatchers("/admin/**").hasRole("USER")
+        .requestMatchers("/admin/**").hasRole("ADMIN")
         .anyRequest().permitAll())
         .formLogin(withDefaults())
         .logout(withDefaults());

@@ -1,10 +1,12 @@
 # Spring Security Hello World Example
 
-This guide walks you through the process of securing a web page with [Spring Security](https://spring.io/projects/spring-security) and [Spring Boot](https://spring.io/projects/spring-boot): a public welcome page, an admin page behind a login form, and one in-memory user. It is for Java developers who are new to Spring Security, or who know the old XML configuration and want to see how it looks today.
+This is a hello world example that uses [Spring Security](https://spring.io/projects/spring-security) and [Spring Boot](https://spring.io/projects/spring-boot). Spring Security protects an admin page behind a login form, while a welcome page stays open to everyone. A single user, defined in the configuration file, can log in.
+
+It is for Java developers who are new to Spring Security, or who know the old XML configuration and want to see how it looks today.
 
 ## What You Will Build
 
-A small Spring MVC application with a public `/welcome` page and an `/admin` page that only a logged-in user with the role `USER` can open. A Spring Boot test logs in, logs out and gets turned away, to prove it works.
+A small Spring MVC application with a public `/welcome` page and an `/admin` page that only a logged-in user with the role `ADMIN` can open. A Spring Boot test logs in, logs out and gets turned away, to prove it works.
 
 ## What You Need
 
@@ -18,11 +20,11 @@ A small Spring MVC application with a public `/welcome` page and an `/admin` pag
 
 ## What is Spring Security?
 
-[Spring Security](https://docs.spring.io/spring-security/reference/index.html) is the standard way to secure a Spring application. For a web application it is **a chain of servlet filters in front of your code**: every request passes through the chain, and the chain decides who the caller is (authentication) and what the caller may do (authorization).
+[Spring Security](https://docs.spring.io/spring-security/reference/index.html) is the standard way to secure a Spring application. It works out who the caller is (authentication) and what the caller may do (authorization). In a web application it does this with **a chain of servlet filters in front of your code**: every request passes through the chain before it reaches a controller.
 
-You don't write those filters. You describe the rules, for example "`/admin` needs the role `USER`, everything else is open, log in with a form", and Spring Security builds the chain. Spring Boot adds the plumbing: it registers the chain with the servlet container and creates a user from a few properties.
+You don't write those filters. You describe the rules, for example "`/admin` needs the role `ADMIN`, every other URL is open, and visitors who are not logged in get a login form", and Spring Security builds the chain. Spring Boot adds the plumbing: it registers the chain with the servlet container and creates a user from a few properties.
 
-To show how this works, let's create an application with one page for everybody and one page for a logged-in user.
+To show how this works, we build an application with a welcome page that everybody can open and an admin page that only a logged-in user with the role `ADMIN` can open.
 
 ## General Project Overview
 
@@ -59,12 +61,14 @@ spring-security-hello-world
 
 ## Maven Setup
 
+We build the project with [Maven](https://maven.apache.org/). Maven reads the `pom.xml` and downloads every dependency it lists, such as Spring Boot and Spring Security, together with the libraries those depend on.
+
 The project contains the Maven wrapper, so there is nothing to install: `./mvnw` (`mvnw` on Windows) downloads Maven 3.10 on first use. It runs with the JDK in `JAVA_HOME` or on the `PATH`.
 
 > [!NOTE]
 > Spring Boot 4 runs on Java 17 and higher. To build with an older JDK, change the `java.version` property in the `pom.xml`.
 
-The quickest way to create the project is this [pre-filled Spring Initializr link](https://start.spring.io/#!type=maven-project&language=java&platformVersion=4.2.1&packaging=jar&jvmVersion=25&groupId=com.codenotfound&artifactId=spring-security-hello-world&name=spring-security-hello-world&description=Spring%20Security%20Hello%20World%20Example&packageName=com.codenotfound.security&dependencies=web,thymeleaf,security). It generates this `pom.xml`:
+The quickest way to create the project is this [pre-filled Spring Initializr link](https://start.spring.io/#!type=maven-project&language=java&platformVersion=4.2.1&packaging=jar&jvmVersion=25&groupId=com.codenotfound&artifactId=spring-security-hello-world&name=spring-security-hello-world&description=Spring%20Security%20Hello%20World%20Example&packageName=com.codenotfound.security&dependencies=web,thymeleaf,security). It generates this `pom.xml`, to which we add the `argLine` property:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -84,6 +88,8 @@ The quickest way to create the project is this [pre-filled Spring Initializr lin
   <description>Spring Security Hello World Example</description>
   <properties>
     <java.version>25</java.version>
+    <!-- Hides two JVM warnings that Mockito causes while the tests run: the dynamic loading of its agent, and class data sharing after it appends to the bootstrap classpath. -->
+    <argLine>-XX:+EnableDynamicAgentLoading -Xshare:off</argLine>
   </properties>
   <dependencies>
     <dependency>
@@ -129,19 +135,6 @@ The quickest way to create the project is this [pre-filled Spring Initializr lin
     </plugins>
   </build>
 
-  <profiles>
-    <profile>
-      <!-- Hides two JVM warnings that JDK 24 and later print while the tests run: the dynamic loading of the Mockito agent, and class data sharing with the JaCoCo agent. -->
-      <id>quiet-tests</id>
-      <activation>
-        <jdk>[24,)</jdk>
-      </activation>
-      <properties>
-        <argLine>-Xshare:off -XX:+EnableDynamicAgentLoading</argLine>
-      </properties>
-    </profile>
-  </profiles>
-
 </project>
 ```
 
@@ -152,7 +145,7 @@ What each part does:
 * `spring-boot-starter-webmvc` brings Spring MVC and the embedded Tomcat.
 * `spring-boot-starter-thymeleaf` renders our two pages. `thymeleaf-extras-springsecurity6` lets a page ask Spring Security who is logged in. Despite the `6` in its name, it is the integration for Spring Security 7 too.
 * The three `*-test` starters bring JUnit, AssertJ, MockMvc and the Spring Security test support.
-* The `quiet-tests` profile only exists to keep the build output clean. On JDK 24 and later, the JVM warns when Mockito loads its agent at runtime, and when JaCoCo's agent is attached with class data sharing on. The profile switches both off. Older JDKs don't need it, so it only activates from JDK 24.
+* The `argLine` property passes two JVM options to the tests, only to keep the test output clean. Mockito, which comes with the test starters, attaches its agent to the running JVM and adds classes to the bootstrap classpath. Newer JDKs warn when an agent is loaded this way, and every JDK warns that class data sharing then only covers part of the classes. `-XX:+EnableDynamicAgentLoading` and `-Xshare:off` switch the two warnings off.
 
 ## Spring Boot Setup
 
@@ -173,7 +166,7 @@ public class SpringSecurityHelloWorldApplication {
 }
 ```
 
-Because Spring Security, Spring MVC and Thymeleaf are on the classpath, Spring Boot configures them:
+The starters in our `pom.xml` put Spring Security, Spring MVC and Thymeleaf on the classpath. Spring Boot sees them there and configures each one for us:
 
 | Bean created by Spring Boot | Used by | Configured by |
 | --- | --- | --- |
@@ -187,9 +180,9 @@ The only configuration we write is `application.yml`:
 spring:
   security:
     user:
-      name: user
-      password: secret
-      roles: USER
+      name: admin
+      password: s3cr3t
+      roles: ADMIN
 
 logging:
   level:
@@ -197,7 +190,7 @@ logging:
     com.codenotfound: INFO
 ```
 
-* `spring.security.user.name`, `password` and `roles` end up in the `InMemoryUserDetailsManager`: one user called `user`, with the authority `ROLE_USER`. If you leave the password out, Spring Boot generates a random one and logs it at startup.
+* `spring.security.user.name`, `password` and `roles` end up in the `InMemoryUserDetailsManager`: one user called `admin`, with the authority `ROLE_ADMIN`. If you leave the password out, Spring Boot generates a random one and logs it at startup.
 * `logging.level.*` keeps the console quiet: warnings for everything, info for our own package.
 
 > [!WARNING]
@@ -219,19 +212,21 @@ public class HelloController {
 
   @GetMapping({"/", "/welcome"})
   public String welcome(Model model) {
-    model.addAttribute("title", "Spring Security Hello World");
+    model.addAttribute("title", "Welcome Page");
     model.addAttribute("message", "This is the welcome page: anyone can read it.");
     return "hello";
   }
 
   @GetMapping("/admin")
   public String admin(Model model) {
-    model.addAttribute("title", "Spring Security Hello World");
-    model.addAttribute("message", "This is the admin page: only a user with the role USER can read it.");
+    model.addAttribute("title", "Admin Page");
+    model.addAttribute("message", "This is the admin page: only a user with the role ADMIN can read it.");
     return "admin";
   }
 }
 ```
+
+Each method returns a view name, not the page itself: Thymeleaf renders `templates/hello.html` or `templates/admin.html` and fills in the `title` and `message` from the `Model`.
 
 Nothing in the controller knows about security. That is the point: the rules live in one place, outside the code they protect.
 
@@ -275,7 +270,7 @@ The admin page also greets the logged-in user and offers a logout button:
 Two things to notice:
 
 * `sec:authentication="name"` prints the name of the logged-in user. It comes from the Thymeleaf [Spring Security integration](https://www.thymeleaf.org/doc/articles/springsecurity.html).
-* Logout is a **form with `method="post"`**, not a link. Spring Security's [CSRF protection](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html) requires a token on every POST, and Thymeleaf adds it to a form that uses `th:action`: the page we get from the running application contains `<input type="hidden" name="_csrf" ...>`.
+* Logout is a **form with `method="post"`**, not a link. Spring Security's [CSRF protection](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html) requires a token on every request that changes something (POST, PUT, PATCH, DELETE). Another site can make your browser send such a request with your session cookie, but it can't read the token from our pages, so a forged request is turned away. Thymeleaf adds the token to a form that uses `th:action`: the page we get from the running application contains `<input type="hidden" name="_csrf" ...>`.
 
 ## Secure the Pages
 
@@ -297,7 +292,7 @@ public class SecurityConfig {
   @Bean
   SecurityFilterChain securityFilterChain(HttpSecurity http) {
     http.authorizeHttpRequests(requests -> requests
-        .requestMatchers("/admin/**").hasRole("USER")
+        .requestMatchers("/admin/**").hasRole("ADMIN")
         .anyRequest().permitAll())
         .formLogin(withDefaults())
         .logout(withDefaults());
@@ -306,7 +301,7 @@ public class SecurityConfig {
 }
 ```
 
-* [`authorizeHttpRequests`](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html) lists the rules, and the first one that matches wins. `/admin/**` matches the admin page and everything below it, and `hasRole("USER")` checks for the authority `ROLE_USER`, which is what `roles: USER` in `application.yml` gave our user.
+* [`authorizeHttpRequests`](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html) lists the rules, and the first one that matches wins. `/admin/**` matches the admin page and everything below it, and `hasRole("ADMIN")` checks for the authority `ROLE_ADMIN`, which is what `roles: ADMIN` in `application.yml` gave our user.
 * `anyRequest().permitAll()` leaves every other URL open, so `/welcome` needs no login.
 * `formLogin(withDefaults())` turns on [form login](https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/form.html) with the login page that Spring Security generates at `/login`. We don't write a login page.
 * `logout(withDefaults())` adds [logout](https://docs.spring.io/spring-security/reference/servlet/authentication/logout.html): a `POST` to `/logout` ends the session and redirects to `/login?logout`.
@@ -332,11 +327,11 @@ sequenceDiagram
     Browser->>Chain: GET /login
     Chain-->>Browser: 200 generated login form with CSRF token
     Browser->>Chain: POST /login (username, password, CSRF token)
-    Chain->>Users: load user "user", check the password
-    Users-->>Chain: user with ROLE_USER
+    Chain->>Users: load user "admin", check the password
+    Users-->>Chain: user with ROLE_ADMIN
     Chain-->>Browser: 302 to the saved request /admin?continue
     Browser->>Chain: GET /admin
-    Chain->>Controller: ROLE_USER is allowed
+    Chain->>Controller: ROLE_ADMIN is allowed
     Controller-->>Browser: 200 admin page
 ```
 
@@ -347,6 +342,27 @@ The `?continue` on the redirect marks the request as a replay of the one that wa
 The test starts the whole application, with MockMvc in front of it instead of a real server. Every request still goes through the real security filter chain, so the test shows what a browser would get, without a port to choose.
 
 ```java
+package com.codenotfound.security;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
+import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.authenticated;
+import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class SpringSecurityHelloWorldApplicationTests {
@@ -359,35 +375,106 @@ class SpringSecurityHelloWorldApplicationTests {
     mockMvc.perform(get("/welcome"))
         .andExpect(status().isOk())
         .andExpect(view().name("hello"))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Spring Security Hello World")));
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("<title>Welcome Page</title>")));
   }
-```
 
-```java
+  @Test
+  void rootShowsTheWelcomePage() throws Exception {
+    mockMvc.perform(get("/"))
+        .andExpect(status().isOk())
+        .andExpect(view().name("hello"));
+  }
+
   @Test
   void adminPageRedirectsAnonymousUserToTheLoginPage() throws Exception {
     mockMvc.perform(get("/admin"))
         .andExpect(status().is3xxRedirection())
         .andExpect(redirectedUrl("/login"));
   }
-```
 
-The welcome page is public, and the admin page sends an anonymous visitor to the login page. The other tests cover the rest of the story:
+  @Test
+  void everythingBelowAdminIsProtectedToo() throws Exception {
+    mockMvc.perform(get("/admin/users"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/login"));
+  }
 
-* **Logging in:** `formLogin()` posts the username, password and CSRF token the way the login form does. A valid login is authenticated with the role `USER`; a wrong password or an unknown user is not, and ends on `/login?error`.
+  @Test
+  void loginPageIsGeneratedBySpringSecurity() throws Exception {
+    mockMvc.perform(get("/login"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("Please sign in")));
+  }
 
-```java
   @Test
   void validLoginAuthenticatesTheUser() throws Exception {
-    mockMvc.perform(formLogin().user("user").password("secret"))
-        .andExpect(authenticated().withUsername("user").withRoles("USER"))
+    mockMvc.perform(formLogin().user("admin").password("s3cr3t"))
+        .andExpect(authenticated().withUsername("admin").withRoles("ADMIN"))
         .andExpect(redirectedUrl("/"));
   }
+
+  @Test
+  void wrongPasswordIsRejected() throws Exception {
+    mockMvc.perform(formLogin().user("admin").password("wrong"))
+        .andExpect(unauthenticated())
+        .andExpect(redirectedUrl("/login?error"));
+  }
+
+  @Test
+  void unknownUserIsRejected() throws Exception {
+    mockMvc.perform(formLogin().user("unknown").password("s3cr3t"))
+        .andExpect(unauthenticated())
+        .andExpect(redirectedUrl("/login?error"));
+  }
+
+  @Test
+  void loginSendsTheUserBackToTheAdminPageThatWasRequested() throws Exception {
+    MockHttpSession session = new MockHttpSession();
+    mockMvc.perform(get("/admin").session(session))
+        .andExpect(redirectedUrl("/login"));
+
+    mockMvc.perform(post("/login").session(session).with(csrf())
+        .param("username", "admin").param("password", "s3cr3t"))
+        .andExpect(authenticated())
+        .andExpect(redirectedUrl("http://localhost/admin?continue"));
+  }
+
+  @Test
+  void adminPageGreetsTheLoggedInUser() throws Exception {
+    mockMvc.perform(get("/admin").with(user("admin").roles("ADMIN")))
+        .andExpect(status().isOk())
+        .andExpect(view().name("admin"))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("Welcome <span>admin</span>")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("action=\"/logout\"")));
+  }
+
+  @Test
+  void adminPageIsForbiddenForAUserWithoutTheRoleAdmin() throws Exception {
+    mockMvc.perform(get("/admin").with(user("user").roles("USER")))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void logoutEndsTheSession() throws Exception {
+    mockMvc.perform(post("/logout").with(user("admin").roles("ADMIN")).with(csrf()))
+        .andExpect(unauthenticated())
+        .andExpect(redirectedUrl("/login?logout"));
+  }
+
+  @Test
+  void logoutWithoutCsrfTokenIsForbidden() throws Exception {
+    mockMvc.perform(post("/logout").with(user("admin").roles("ADMIN")))
+        .andExpect(status().isForbidden());
+  }
+}
 ```
 
-* **Back to the requested page:** one test asks for `/admin`, logs in with the same session, and ends up on `/admin?continue`.
-* **Authorization:** a user with the role `GUEST` gets a 403 on `/admin`, and everything below `/admin` is protected too.
-* **Logout:** a `POST` to `/logout` with a CSRF token ends the session. Without the token it is a 403.
+The test names say what each test proves. A few things to notice:
+
+* `formLogin()` posts the username, password and CSRF token the way the generated login form does. `authenticated()` and `unauthenticated()` check whether the login worked.
+* `user(...)` runs a request as a user who is already logged in, so the tests of the admin page and the logout don't need to log in first. The user with the role `USER` is the one who gets a 403 on `/admin`.
+* `csrf()` adds a valid CSRF token. Without it, a `POST` to `/logout` gets the 403 that a forged request would get.
+* The test for the saved request uses one `MockHttpSession` for both requests, the way a browser keeps its session cookie. After the login it ends on `/admin?continue`.
 
 Run the tests with:
 
@@ -437,13 +524,13 @@ To log in with `curl`, we keep the session in a cookie file, ask for `/admin` so
 ```shell
 curl -s -o /dev/null -c cookies.txt http://localhost:8080/admin
 TOKEN=$(curl -s -b cookies.txt -c cookies.txt http://localhost:8080/login | sed -n 's/.*name="_csrf" type="hidden" value="\([^"]*\)".*/\1/p')
-curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -b cookies.txt -c cookies.txt -d username=user -d password=secret --data-urlencode "_csrf=$TOKEN" http://localhost:8080/login
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -b cookies.txt -c cookies.txt -d username=admin -d password=s3cr3t --data-urlencode "_csrf=$TOKEN" http://localhost:8080/login
 curl -s -b cookies.txt http://localhost:8080/admin | grep Welcome
 ```
 
 ```text
 302 http://localhost:8080/admin?continue
-  <p>Welcome <span>user</span></p>
+  <p>Welcome <span>admin</span></p>
 ```
 
 With `password=wrong` the same `POST` ends on `302 http://localhost:8080/login?error`. And a logout without the token is turned away:
@@ -456,7 +543,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -b cookies.txt -X POST http://localhost
 403
 ```
 
-Open [http://localhost:8080/admin](http://localhost:8080/admin) in a browser to see the generated login form. Log in with `user` and `secret`.
+Open [http://localhost:8080/admin](http://localhost:8080/admin) in a browser to see the generated login form. Log in with `admin` and `s3cr3t`.
 
 In this tutorial you learned how to secure a Spring Boot web application with Spring Security: a `SecurityFilterChain` bean with one rule and form login, a user defined in `application.yml`, and a test that checks the public page, the login, the role and the logout.
 

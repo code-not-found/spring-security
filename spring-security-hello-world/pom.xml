@@ -15,6 +15,8 @@
   <description>Spring Security Hello World Example</description>
   <properties>
     <java.version>25</java.version>
+    <!-- Hides two JVM warnings that Mockito causes while the tests run: the dynamic loading of its agent, and class data sharing after it appends to the bootstrap classpath. -->
+    <argLine>-XX:+EnableDynamicAgentLoading -Xshare:off</argLine>
   </properties>
   <dependencies>
     <dependency>
@@ -59,18 +61,5 @@
       </plugin>
     </plugins>
   </build>
-
-  <profiles>
-    <profile>
-      <!-- Hides two JVM warnings that JDK 24 and later print while the tests run: the dynamic loading of the Mockito agent, and class data sharing with the JaCoCo agent. -->
-      <id>quiet-tests</id>
-      <activation>
-        <jdk>[24,)</jdk>
-      </activation>
-      <properties>
-        <argLine>-Xshare:off -XX:+EnableDynamicAgentLoading</argLine>
-      </properties>
-    </profile>
-  </profiles>
 
 </project>
