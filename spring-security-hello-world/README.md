@@ -12,7 +12,7 @@ A small Spring MVC application with a public `/welcome` page that says "Hello Wo
 
 * About 15 minutes
 * A favourite text editor or IDE
-* A JDK 17 or later (the example uses 25)
+* A JDK 25, or a JDK 17 or later if you change the `java.version` property in the `pom.xml`
 * Nothing else: the Maven wrapper downloads Maven, and the test runs without starting a server
 
 > [!TIP]
@@ -22,7 +22,7 @@ A small Spring MVC application with a public `/welcome` page that says "Hello Wo
 
 [Spring Security](https://docs.spring.io/spring-security/reference/index.html) is the standard way to secure a Spring application. It works out who the caller is (authentication) and what the caller may do (authorization). In a web application it does this with **a chain of servlet filters in front of your code**: every request passes through the chain before it reaches a controller.
 
-You don't write those filters. You describe the rules, for example "`/admin` needs the role `ADMIN`, every other URL is open, and visitors who are not logged in get a login form", and Spring Security builds the chain. Spring Boot adds the plumbing: it registers the chain with the servlet container and creates a user from a few properties.
+You don't write those filters. You describe the rules, for example "the welcome page is open to everyone, `/admin` needs the role `ADMIN`, every other URL needs a login, and visitors who are not logged in get a login form", and Spring Security builds the chain. Spring Boot adds the plumbing: it registers the chain with the servlet container and creates a user from a few properties.
 
 To show how this works, we build an application with a welcome page that everybody can open and an admin page that only a logged-in user with the role `ADMIN` can open.
 
@@ -68,7 +68,7 @@ The project contains the Maven wrapper, so there is nothing to install: `./mvnw`
 > [!NOTE]
 > Spring Boot 4 runs on Java 17 and higher. To build with an older JDK, change the `java.version` property in the `pom.xml`.
 
-The quickest way to create the project is this [pre-filled Spring Initializr link](https://start.spring.io/#!type=maven-project&language=java&platformVersion=4.2.1&packaging=jar&jvmVersion=25&groupId=com.codenotfound&artifactId=spring-security-hello-world&name=spring-security-hello-world&description=Spring%20Security%20Hello%20World%20Example&packageName=com.codenotfound.security&dependencies=web,thymeleaf,security). It generates this `pom.xml`, to which we add the `argLine` property:
+The quickest way to create the project is this [pre-filled Spring Initializr link](https://start.spring.io/#!type=maven-project&language=java&platformVersion=4.2.1&packaging=jar&jvmVersion=25&groupId=com.codenotfound&artifactId=spring-security-hello-world&name=spring-security-hello-world&description=Spring%20Security%20Hello%20World%20Example&packageName=com.codenotfound.security&dependencies=web,thymeleaf,security). It generates the `pom.xml` below, with two changes: we removed the empty `<url/>`, `<licenses>`, `<developers>` and `<scm>` elements, and we excluded Mockito from the three test starters:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -88,8 +88,6 @@ The quickest way to create the project is this [pre-filled Spring Initializr lin
   <description>Spring Security Hello World Example</description>
   <properties>
     <java.version>25</java.version>
-    <!-- Hides two JVM warnings that Mockito causes while the tests run: the dynamic loading of its agent, and class data sharing after it appends to the bootstrap classpath. -->
-    <argLine>-XX:+EnableDynamicAgentLoading -Xshare:off</argLine>
   </properties>
   <dependencies>
     <dependency>
@@ -113,16 +111,34 @@ The quickest way to create the project is this [pre-filled Spring Initializr lin
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-security-test</artifactId>
       <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>org.mockito</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-thymeleaf-test</artifactId>
       <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>org.mockito</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc-test</artifactId>
       <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>org.mockito</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
   </dependencies>
 
@@ -144,8 +160,7 @@ What each part does:
 * `spring-boot-starter-security` brings Spring Security and its Spring Boot auto-configuration.
 * `spring-boot-starter-webmvc` brings Spring MVC and the embedded Tomcat.
 * `spring-boot-starter-thymeleaf` renders our two pages. `thymeleaf-extras-springsecurity6` lets a page ask Spring Security who is logged in. Despite the `6` in its name, it is the integration for Spring Security 7 too.
-* The three `*-test` starters bring JUnit, AssertJ, MockMvc and the Spring Security test support.
-* The `argLine` property passes two JVM options to the tests, only to keep the test output clean. Mockito, which comes with the test starters, attaches its agent to the running JVM and adds classes to the bootstrap classpath. Newer JDKs warn when an agent is loaded this way, and every JDK warns that class data sharing then only covers part of the classes. `-XX:+EnableDynamicAgentLoading` and `-Xshare:off` switch the two warnings off.
+* The three `*-test` starters bring JUnit, AssertJ, MockMvc and the Spring Security test support. Each of them also brings Mockito, which our tests don't use. Mockito attaches an agent to the running test JVM, and the JDK warns about that, so we exclude it from all three (`*` excludes every `org.mockito` artifact). If you later need Mockito, for example for `@MockitoBean`, remove the exclusions.
 
 ## Spring Boot Setup
 
@@ -188,10 +203,11 @@ logging:
   level:
     root: WARN
     com.codenotfound: INFO
+    org.springframework.boot.tomcat.TomcatWebServer: INFO
 ```
 
 * `spring.security.user.name`, `password` and `roles` end up in the `InMemoryUserDetailsManager`: one user called `admin`, with the authority `ROLE_ADMIN`. If you leave the password out, Spring Boot generates a random one and logs it at startup.
-* `logging.level.*` keeps the console quiet: warnings for everything, info for our own package.
+* `logging.level.*` keeps the console quiet: warnings for everything, info for our own package and for `TomcatWebServer`, which logs the port it listens on.
 
 > [!WARNING]
 > Spring Boot stores this password as plain text (it prefixes it with `{noop}`), and it sits in a file in your repository. That is fine for a tutorial and for a local demo. In a real application the users come from a database or an identity provider, with hashed passwords, and secrets stay out of the repository.
@@ -292,8 +308,9 @@ public class SecurityConfig {
   @Bean
   SecurityFilterChain securityFilterChain(HttpSecurity http) {
     http.authorizeHttpRequests(requests -> requests
+        .requestMatchers("/", "/welcome", "/error").permitAll()
         .requestMatchers("/admin/**").hasRole("ADMIN")
-        .anyRequest().permitAll())
+        .anyRequest().authenticated())
         .formLogin(withDefaults())
         .logout(withDefaults());
     return http.build();
@@ -301,13 +318,12 @@ public class SecurityConfig {
 }
 ```
 
-* [`authorizeHttpRequests`](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html) lists the rules, and the first one that matches wins. `/admin/**` matches the admin page and everything below it, and `hasRole("ADMIN")` checks for the authority `ROLE_ADMIN`, which is what `roles: ADMIN` in `application.yml` gave our user.
-* `anyRequest().permitAll()` leaves every other URL open, so `/welcome` needs no login.
-* `formLogin(withDefaults())` turns on [form login](https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/form.html) with the login page that Spring Security generates at `/login`. We don't write a login page.
+* [`authorizeHttpRequests`](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html) lists the rules, and the first one that matches wins.
+* `permitAll()` opens `/` and `/welcome` to everyone. It also opens `/error`, where Spring Boot renders its error page. Without that, a visitor who is not logged in and runs into an error, such as the 403 for a missing CSRF token, would be sent to the login form instead of seeing the error.
+* `/admin/**` matches the admin page and everything below it, and `hasRole("ADMIN")` checks for the authority `ROLE_ADMIN`, which is what `roles: ADMIN` in `application.yml` gave our user.
+* `anyRequest().authenticated()` requires a login for every other URL. A page you add later is protected until you open it on purpose.
+* `formLogin(withDefaults())` turns on [form login](https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/form.html) with the login page that Spring Security generates at `/login`. We don't write a login page, and it needs no rule: Spring Security answers `/login` before it checks the rules.
 * `logout(withDefaults())` adds [logout](https://docs.spring.io/spring-security/reference/servlet/authentication/logout.html): a `POST` to `/logout` ends the session and redirects to `/login?logout`.
-
-> [!NOTE]
-> `anyRequest().permitAll()` is the right choice for a page that is meant to be public, but it is an opt-out: a page you add later is open until you add a rule for it. In an application where most pages need a login, end the list with `anyRequest().authenticated()` instead, and open the public pages one by one.
 
 Defining our own `SecurityFilterChain` makes Spring Boot back off from its default chain, which requires a login for every URL (with a form or HTTP basic).
 
@@ -344,6 +360,8 @@ The test starts the whole application, with MockMvc in front of it instead of a 
 ```java
 package com.codenotfound.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
@@ -375,8 +393,8 @@ class SpringSecurityHelloWorldApplicationTests {
     mockMvc.perform(get("/welcome"))
         .andExpect(status().isOk())
         .andExpect(view().name("hello"))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("<title>Welcome Page</title>")))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Hello World!")));
+        .andExpect(content().string(containsString("<title>Welcome Page</title>")))
+        .andExpect(content().string(containsString("Hello World!")));
   }
 
   @Test
@@ -401,10 +419,17 @@ class SpringSecurityHelloWorldApplicationTests {
   }
 
   @Test
+  void everyOtherPageNeedsALogin() throws Exception {
+    mockMvc.perform(get("/somewhere-else"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/login"));
+  }
+
+  @Test
   void loginPageIsGeneratedBySpringSecurity() throws Exception {
     mockMvc.perform(get("/login"))
         .andExpect(status().isOk())
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Please sign in")));
+        .andExpect(content().string(containsString("Please sign in")));
   }
 
   @Test
@@ -445,8 +470,9 @@ class SpringSecurityHelloWorldApplicationTests {
     mockMvc.perform(get("/admin").with(user("admin").roles("ADMIN")))
         .andExpect(status().isOk())
         .andExpect(view().name("admin"))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Hello <span>admin</span>!")))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("action=\"/logout\"")));
+        .andExpect(content().string(containsString("Hello <span>admin</span>!")))
+        .andExpect(content().string(containsString("action=\"/logout\"")))
+        .andExpect(content().string(containsString("name=\"_csrf\"")));
   }
 
   @Test
@@ -457,9 +483,12 @@ class SpringSecurityHelloWorldApplicationTests {
 
   @Test
   void logoutEndsTheSession() throws Exception {
-    mockMvc.perform(post("/logout").with(user("admin").roles("ADMIN")).with(csrf()))
+    MockHttpSession session = new MockHttpSession();
+    mockMvc.perform(post("/logout").session(session).with(user("admin").roles("ADMIN")).with(csrf()))
         .andExpect(unauthenticated())
         .andExpect(redirectedUrl("/login?logout"));
+
+    assertThat(session.isInvalid()).isTrue();
   }
 
   @Test
@@ -474,8 +503,9 @@ The test names say what each test proves. A few things to notice:
 
 * `formLogin()` posts the username, password and CSRF token the way the generated login form does. `authenticated()` and `unauthenticated()` check whether the login worked.
 * `user(...)` runs a request as a user who is already logged in, so the tests of the admin page and the logout don't need to log in first. The user with the role `USER` is the one who gets a 403 on `/admin`.
-* `csrf()` adds a valid CSRF token. Without it, a `POST` to `/logout` gets the 403 that a forged request would get.
-* The test for the saved request uses one `MockHttpSession` for both requests, the way a browser keeps its session cookie. After the login it ends on `/admin?continue`.
+* `csrf()` adds a valid CSRF token. Without it, a `POST` to `/logout` gets the 403 that a forged request would get. The test of the admin page checks that the logout form contains the `_csrf` field, so the logout button in the browser works.
+* `everyOtherPageNeedsALogin` asks for a URL that has no page at all. It still gets the login form, because the last rule covers every URL.
+* The test for the saved request uses one `MockHttpSession` for both requests, the way a browser keeps its session cookie. After the login it ends on `/admin?continue`. The logout test also keeps its session, and checks afterwards that the logout invalidated it.
 
 Run the tests with:
 
@@ -489,11 +519,11 @@ On Windows, use `mvnw test`. The test output ends like this:
 [INFO]  T E S T S
 [INFO] -------------------------------------------------------
 [INFO] Running com.codenotfound.security.SpringSecurityHelloWorldApplicationTests
-[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 12.45 s -- in com.codenotfound.security.SpringSecurityHelloWorldApplicationTests
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.547 s -- in com.codenotfound.security.SpringSecurityHelloWorldApplicationTests
 [INFO] 
 [INFO] Results:
 [INFO] 
-[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
@@ -520,9 +550,11 @@ Maven compiles the code and starts the application on an embedded Tomcat on port
 
  :: Spring Boot ::                (v4.2.1)
 
-2026-12-20T22:24:06.913+01:00  INFO 10084 --- [           main] .c.s.SpringSecurityHelloWorldApplication : Starting SpringSecurityHelloWorldApplication using Java 25.0.5.1 with PID 10084 (C:\repos\spring-security\spring-security-hello-world\target\classes started by Wim in C:\repos\spring-security\spring-security-hello-world)
-2026-12-20T22:24:06.937+01:00  INFO 10084 --- [           main] .c.s.SpringSecurityHelloWorldApplication : No active profile set, falling back to 1 default profile: "default"
-2026-12-20T22:24:11.883+01:00  INFO 10084 --- [           main] .c.s.SpringSecurityHelloWorldApplication : Started SpringSecurityHelloWorldApplication in 6.588 seconds (process running for 7.621)
+2026-12-20T23:04:02.149+01:00  INFO 972 --- [           main] .c.s.SpringSecurityHelloWorldApplication : Starting SpringSecurityHelloWorldApplication using Java 25.0.5.1 with PID 972 (C:\repos\spring-security\spring-security-hello-world\target\classes started by Wim in C:\repos\spring-security\spring-security-hello-world)
+2026-12-20T23:04:02.158+01:00  INFO 972 --- [           main] .c.s.SpringSecurityHelloWorldApplication : No active profile set, falling back to 1 default profile: "default"
+2026-12-20T23:04:03.977+01:00  INFO 972 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8080 (http)
+2026-12-20T23:04:05.113+01:00  INFO 972 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+2026-12-20T23:04:05.122+01:00  INFO 972 --- [           main] .c.s.SpringSecurityHelloWorldApplication : Started SpringSecurityHelloWorldApplication in 3.883 seconds (process running for 4.872)
 ```
 
 Open a web browser and go to [http://localhost:8080/welcome](http://localhost:8080/welcome). Anyone can read the welcome page and its "Hello World!":
@@ -549,6 +581,6 @@ The tests cover what is hard to show in a browser: a user without the role `ADMI
 
 Stop the application with `Ctrl+C`.
 
-In this tutorial you learned how to secure a Spring Boot web application with Spring Security: a `SecurityFilterChain` bean with one rule and form login, a user defined in `application.yml`, and a test that checks the public page, the login, the role and the logout.
+In this tutorial you learned how to secure a Spring Boot web application with Spring Security: a `SecurityFilterChain` bean whose rules open the welcome page, restrict the admin page to the role `ADMIN` and require a login for everything else, form login and logout, a user defined in `application.yml`, and a test that checks the public page, the login, the role and the logout.
 
 If you have a question or something is unclear, [open an issue or start a discussion](https://github.com/code-not-found/spring-security/issues).

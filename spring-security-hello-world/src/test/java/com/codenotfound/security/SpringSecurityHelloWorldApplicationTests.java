@@ -1,5 +1,7 @@
 package com.codenotfound.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
@@ -31,8 +33,8 @@ class SpringSecurityHelloWorldApplicationTests {
     mockMvc.perform(get("/welcome"))
         .andExpect(status().isOk())
         .andExpect(view().name("hello"))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("<title>Welcome Page</title>")))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Hello World!")));
+        .andExpect(content().string(containsString("<title>Welcome Page</title>")))
+        .andExpect(content().string(containsString("Hello World!")));
   }
 
   @Test
@@ -57,10 +59,17 @@ class SpringSecurityHelloWorldApplicationTests {
   }
 
   @Test
+  void everyOtherPageNeedsALogin() throws Exception {
+    mockMvc.perform(get("/somewhere-else"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/login"));
+  }
+
+  @Test
   void loginPageIsGeneratedBySpringSecurity() throws Exception {
     mockMvc.perform(get("/login"))
         .andExpect(status().isOk())
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Please sign in")));
+        .andExpect(content().string(containsString("Please sign in")));
   }
 
   @Test
@@ -101,8 +110,9 @@ class SpringSecurityHelloWorldApplicationTests {
     mockMvc.perform(get("/admin").with(user("admin").roles("ADMIN")))
         .andExpect(status().isOk())
         .andExpect(view().name("admin"))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Hello <span>admin</span>!")))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("action=\"/logout\"")));
+        .andExpect(content().string(containsString("Hello <span>admin</span>!")))
+        .andExpect(content().string(containsString("action=\"/logout\"")))
+        .andExpect(content().string(containsString("name=\"_csrf\"")));
   }
 
   @Test
@@ -113,9 +123,12 @@ class SpringSecurityHelloWorldApplicationTests {
 
   @Test
   void logoutEndsTheSession() throws Exception {
-    mockMvc.perform(post("/logout").with(user("admin").roles("ADMIN")).with(csrf()))
+    MockHttpSession session = new MockHttpSession();
+    mockMvc.perform(post("/logout").session(session).with(user("admin").roles("ADMIN")).with(csrf()))
         .andExpect(unauthenticated())
         .andExpect(redirectedUrl("/login?logout"));
+
+    assertThat(session.isInvalid()).isTrue();
   }
 
   @Test

@@ -26,7 +26,7 @@ _Would you like to see another tutorial? [Open an issue](https://github.com/code
 
 | Tutorial | What you will learn |
 | --- | --- |
-| [Spring Security Hello World Example](spring-security-hello-world/README.md) | Secure a hello world web app with a `SecurityFilterChain` that restricts an admin page to users with the role `ADMIN`, leaves the other pages public, and adds form login and logout. Test the rules with MockMvc |
+| [Spring Security Hello World Example](spring-security-hello-world/README.md) | Secure a hello world web app with a `SecurityFilterChain` that opens a welcome page to everyone, restricts an admin page to users with the role `ADMIN`, requires a login for every other page, and adds form login and logout. Test the rules with MockMvc |
 
 ## Requirements
 
