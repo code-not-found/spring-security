@@ -1,0 +1,11 @@
+spring:
+  security:
+    user:
+      name: user
+      password: secret
+      roles: USER
+
+logging:
+  level:
+    root: WARN
+    com.codenotfound: INFO

@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -66,6 +66,7 @@ jobs:
         # Add when needed, with a comment saying why (see the repo-setup skill):
         #   -Dsonar.exclusions=**/generated-sources/**   code generated from a WSDL, XSD or proto
         #   -Dsonar.cpd.exclusions=**/*                  tutorials that copy each other on purpose
+        # Demo user in application.yml (java:S6437, secrets:S8215): a hard-coded demo password is the point of the tutorial
         run: >
           ./mvnw -B -ntp
           org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar
@@ -73,3 +74,8 @@ jobs:
           -Dsonar.organization=code-not-found
           -Dsonar.projectKey=code-not-found_spring-security
           -Dsonar.coverage.exclusions=**/*Application.java,.github/**
+          -Dsonar.issue.ignore.multicriteria=demousers1,demousers2
+          -Dsonar.issue.ignore.multicriteria.demousers1.ruleKey=java:S6437
+          -Dsonar.issue.ignore.multicriteria.demousers1.resourceKey=spring-security-hello-world/src/main/resources/application.yml
+          -Dsonar.issue.ignore.multicriteria.demousers2.ruleKey=secrets:S8215
+          -Dsonar.issue.ignore.multicriteria.demousers2.resourceKey=spring-security-hello-world/src/main/resources/application.yml

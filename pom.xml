@@ -18,6 +18,7 @@
   <url>https://github.com/code-not-found/spring-security</url>
 
   <modules>
+    <module>spring-security-hello-world</module>
   </modules>
 
 </project>

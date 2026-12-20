@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+  <meta charset="UTF-8">
+  <title th:text="${title}">Title</title>
+</head>
+<body>
+  <h1 th:text="${title}">Title</h1>
+  <h2 th:text="${message}">Message</h2>
+  <p>Welcome <span sec:authentication="name">user</span></p>
+  <form th:action="@{/logout}" method="post">
+    <button type="submit">Log out</button>
+  </form>
+</body>
+</html>

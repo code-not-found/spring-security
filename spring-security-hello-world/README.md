@@ -1,0 +1,463 @@
+# Spring Security Hello World Example
+
+This guide walks you through the process of securing a web page with [Spring Security](https://spring.io/projects/spring-security) and [Spring Boot](https://spring.io/projects/spring-boot): a public welcome page, an admin page behind a login form, and one in-memory user. It is for Java developers who are new to Spring Security, or who know the old XML configuration and want to see how it looks today.
+
+## What You Will Build
+
+A small Spring MVC application with a public `/welcome` page and an `/admin` page that only a logged-in user with the role `USER` can open. A Spring Boot test logs in, logs out and gets turned away, to prove it works.
+
+## What You Need
+
+* About 15 minutes
+* A favourite text editor or IDE
+* A JDK 17 or later (the example uses 25)
+* Nothing else: the Maven wrapper downloads Maven, and the test runs without starting a server
+
+> [!TIP]
+> Looking for more Spring Security tutorials? See the [overview](../README.md).
+
+## What is Spring Security?
+
+[Spring Security](https://docs.spring.io/spring-security/reference/index.html) is the standard way to secure a Spring application. For a web application it is **a chain of servlet filters in front of your code**: every request passes through the chain, and the chain decides who the caller is (authentication) and what the caller may do (authorization).
+
+You don't write those filters. You describe the rules, for example "`/admin` needs the role `USER`, everything else is open, log in with a form", and Spring Security builds the chain. Spring Boot adds the plumbing: it registers the chain with the servlet container and creates a user from a few properties.
+
+To show how this works, let's create an application with one page for everybody and one page for a logged-in user.
+
+## General Project Overview
+
+Tools used:
+
+* Spring Boot 4.2
+* Spring Security 7.2 (managed by Spring Boot)
+* Thymeleaf 3.1 (managed by Spring Boot)
+* Java 25
+* Maven 3.10 (provided by the Maven wrapper)
+
+We build the following project:
+
+```text
+spring-security-hello-world
+├── .mvn/wrapper/maven-wrapper.properties
+├── mvnw
+├── mvnw.cmd
+├── pom.xml
+└── src
+    ├── main
+    │   ├── java/com/codenotfound/security
+    │   │   ├── HelloController.java
+    │   │   ├── SecurityConfig.java
+    │   │   └── SpringSecurityHelloWorldApplication.java
+    │   └── resources
+    │       ├── application.yml
+    │       └── templates
+    │           ├── admin.html
+    │           └── hello.html
+    └── test/java/com/codenotfound/security
+        └── SpringSecurityHelloWorldApplicationTests.java
+```
+
+## Maven Setup
+
+The project contains the Maven wrapper, so there is nothing to install: `./mvnw` (`mvnw` on Windows) downloads Maven 3.10 on first use. It runs with the JDK in `JAVA_HOME` or on the `PATH`.
+
+> [!NOTE]
+> Spring Boot 4 runs on Java 17 and higher. To build with an older JDK, change the `java.version` property in the `pom.xml`.
+
+The quickest way to create the project is this [pre-filled Spring Initializr link](https://start.spring.io/#!type=maven-project&language=java&platformVersion=4.2.1&packaging=jar&jvmVersion=25&groupId=com.codenotfound&artifactId=spring-security-hello-world&name=spring-security-hello-world&description=Spring%20Security%20Hello%20World%20Example&packageName=com.codenotfound.security&dependencies=web,thymeleaf,security). It generates this `pom.xml`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.2.1</version>
+    <relativePath/> <!-- lookup parent from repository -->
+  </parent>
+  <groupId>com.codenotfound</groupId>
+  <artifactId>spring-security-hello-world</artifactId>
+  <version>0.0.1-SNAPSHOT</version>
+  <name>spring-security-hello-world</name>
+  <description>Spring Security Hello World Example</description>
+  <properties>
+    <java.version>25</java.version>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-thymeleaf</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.thymeleaf.extras</groupId>
+      <artifactId>thymeleaf-extras-springsecurity6</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-thymeleaf-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <!-- Hides two JVM warnings that JDK 24 and later print while the tests run: the dynamic loading of the Mockito agent, and class data sharing with the JaCoCo agent. -->
+      <id>quiet-tests</id>
+      <activation>
+        <jdk>[24,)</jdk>
+      </activation>
+      <properties>
+        <argLine>-Xshare:off -XX:+EnableDynamicAgentLoading</argLine>
+      </properties>
+    </profile>
+  </profiles>
+
+</project>
+```
+
+What each part does:
+
+* `spring-boot-starter-parent` manages the versions of Spring Security, Thymeleaf and the test libraries, so none of them has a version of its own.
+* `spring-boot-starter-security` brings Spring Security and its Spring Boot auto-configuration.
+* `spring-boot-starter-webmvc` brings Spring MVC and the embedded Tomcat.
+* `spring-boot-starter-thymeleaf` renders our two pages. `thymeleaf-extras-springsecurity6` lets a page ask Spring Security who is logged in. Despite the `6` in its name, it is the integration for Spring Security 7 too.
+* The three `*-test` starters bring JUnit, AssertJ, MockMvc and the Spring Security test support.
+* The `quiet-tests` profile only exists to keep the build output clean. On JDK 24 and later, the JVM warns when Mockito loads its agent at runtime, and when JaCoCo's agent is attached with class data sharing on. The profile switches both off. Older JDKs don't need it, so it only activates from JDK 24.
+
+## Spring Boot Setup
+
+A Spring Boot application starts from a class annotated with [`@SpringBootApplication`](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/autoconfigure/SpringBootApplication.html):
+
+```java
+package com.codenotfound.security;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class SpringSecurityHelloWorldApplication {
+
+  public static void main(String[] args) {
+    SpringApplication.run(SpringSecurityHelloWorldApplication.class, args);
+  }
+}
+```
+
+Because Spring Security, Spring MVC and Thymeleaf are on the classpath, Spring Boot configures them:
+
+| Bean created by Spring Boot | Used by | Configured by |
+| --- | --- | --- |
+| `springSecurityFilterChain`, the [`FilterChainProxy`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-filterchainproxy) that holds all [`SecurityFilterChain`](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/SecurityFilterChain.html) beans (`@EnableWebSecurity`, from `ServletWebSecurityAutoConfiguration`) | The servlet container, through a [`DelegatingFilterProxy`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-delegatingfilterproxy) that `SecurityFilterAutoConfiguration` registers for every request | The `SecurityFilterChain` bean in `SecurityConfig` |
+| An [`InMemoryUserDetailsManager`](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/provisioning/InMemoryUserDetailsManager.html) with one user (`UserDetailsServiceAutoConfiguration`) | The login form, to look up the user and check the password | `spring.security.user.*` in `application.yml` |
+| A `ThymeleafViewResolver` and a `SpringSecurityDialect` (`ThymeleafAutoConfiguration`) | `HelloController`, which returns the view names `hello` and `admin`, and `admin.html`, which uses `sec:authentication` | The defaults: templates in `classpath:/templates/` with the suffix `.html` |
+
+The only configuration we write is `application.yml`:
+
+```yaml
+spring:
+  security:
+    user:
+      name: user
+      password: secret
+      roles: USER
+
+logging:
+  level:
+    root: WARN
+    com.codenotfound: INFO
+```
+
+* `spring.security.user.name`, `password` and `roles` end up in the `InMemoryUserDetailsManager`: one user called `user`, with the authority `ROLE_USER`. If you leave the password out, Spring Boot generates a random one and logs it at startup.
+* `logging.level.*` keeps the console quiet: warnings for everything, info for our own package.
+
+> [!WARNING]
+> Spring Boot stores this password as plain text (it prefixes it with `{noop}`), and it sits in a file in your repository. That is fine for a tutorial and for a local demo. In a real application the users come from a database or an identity provider, with hashed passwords, and secrets stay out of the repository.
+
+## Create the Pages
+
+We start with the pages, because they are what we protect. The controller maps the two URLs to two views and gives each a title and a message:
+
+```java
+package com.codenotfound.security;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+
+@Controller
+public class HelloController {
+
+  @GetMapping({"/", "/welcome"})
+  public String welcome(Model model) {
+    model.addAttribute("title", "Spring Security Hello World");
+    model.addAttribute("message", "This is the welcome page: anyone can read it.");
+    return "hello";
+  }
+
+  @GetMapping("/admin")
+  public String admin(Model model) {
+    model.addAttribute("title", "Spring Security Hello World");
+    model.addAttribute("message", "This is the admin page: only a user with the role USER can read it.");
+    return "admin";
+  }
+}
+```
+
+Nothing in the controller knows about security. That is the point: the rules live in one place, outside the code they protect.
+
+The welcome page only shows the two values and links to the admin page:
+
+```html
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title th:text="${title}">Title</title>
+</head>
+<body>
+  <h1 th:text="${title}">Title</h1>
+  <h2 th:text="${message}">Message</h2>
+  <p><a th:href="@{/admin}">Go to the admin page</a></p>
+</body>
+</html>
+```
+
+The admin page also greets the logged-in user and offers a logout button:
+
+```html
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+  <meta charset="UTF-8">
+  <title th:text="${title}">Title</title>
+</head>
+<body>
+  <h1 th:text="${title}">Title</h1>
+  <h2 th:text="${message}">Message</h2>
+  <p>Welcome <span sec:authentication="name">user</span></p>
+  <form th:action="@{/logout}" method="post">
+    <button type="submit">Log out</button>
+  </form>
+</body>
+</html>
+```
+
+Two things to notice:
+
+* `sec:authentication="name"` prints the name of the logged-in user. It comes from the Thymeleaf [Spring Security integration](https://www.thymeleaf.org/doc/articles/springsecurity.html).
+* Logout is a **form with `method="post"`**, not a link. Spring Security's [CSRF protection](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html) requires a token on every POST, and Thymeleaf adds it to a form that uses `th:action`: the page we get from the running application contains `<input type="hidden" name="_csrf" ...>`.
+
+## Secure the Pages
+
+Now the rules. In Spring Security 7 we declare a [`SecurityFilterChain`](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/SecurityFilterChain.html) bean, with the lambda style of [`HttpSecurity`](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/config/annotation/web/builders/HttpSecurity.html):
+
+```java
+package com.codenotfound.security;
+
+import static org.springframework.security.config.Customizer.withDefaults;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
+
+@Configuration
+public class SecurityConfig {
+
+  @Bean
+  SecurityFilterChain securityFilterChain(HttpSecurity http) {
+    http.authorizeHttpRequests(requests -> requests
+        .requestMatchers("/admin/**").hasRole("USER")
+        .anyRequest().permitAll())
+        .formLogin(withDefaults())
+        .logout(withDefaults());
+    return http.build();
+  }
+}
+```
+
+* [`authorizeHttpRequests`](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html) lists the rules, and the first one that matches wins. `/admin/**` matches the admin page and everything below it, and `hasRole("USER")` checks for the authority `ROLE_USER`, which is what `roles: USER` in `application.yml` gave our user.
+* `anyRequest().permitAll()` leaves every other URL open, so `/welcome` needs no login.
+* `formLogin(withDefaults())` turns on [form login](https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/form.html) with the login page that Spring Security generates at `/login`. We don't write a login page.
+* `logout(withDefaults())` adds [logout](https://docs.spring.io/spring-security/reference/servlet/authentication/logout.html): a `POST` to `/logout` ends the session and redirects to `/login?logout`.
+
+> [!NOTE]
+> `anyRequest().permitAll()` is the right choice for a page that is meant to be public, but it is an opt-out: a page you add later is open until you add a rule for it. In an application where most pages need a login, end the list with `anyRequest().authenticated()` instead, and open the public pages one by one.
+
+Defining our own `SecurityFilterChain` makes Spring Boot back off from its default chain, which requires a login for every URL (with a form or HTTP basic).
+
+## How it works
+
+What happens when an anonymous visitor asks for the admin page, and then logs in:
+
+```mermaid
+sequenceDiagram
+    actor Browser
+    participant Chain as Security filter chain
+    participant Users as InMemoryUserDetailsManager
+    participant Controller as HelloController
+
+    Browser->>Chain: GET /admin
+    Chain-->>Browser: 302 to /login (the request is saved in the session)
+    Browser->>Chain: GET /login
+    Chain-->>Browser: 200 generated login form with CSRF token
+    Browser->>Chain: POST /login (username, password, CSRF token)
+    Chain->>Users: load user "user", check the password
+    Users-->>Chain: user with ROLE_USER
+    Chain-->>Browser: 302 to the saved request /admin?continue
+    Browser->>Chain: GET /admin
+    Chain->>Controller: ROLE_USER is allowed
+    Controller-->>Browser: 200 admin page
+```
+
+The `?continue` on the redirect marks the request as a replay of the one that was saved before the login. Spring Security's [`RequestCache`](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/savedrequest/RequestCache.html) uses it to find the saved request again.
+
+## Testing the Security
+
+The test starts the whole application, with MockMvc in front of it instead of a real server. Every request still goes through the real security filter chain, so the test shows what a browser would get, without a port to choose.
+
+```java
+@SpringBootTest
+@AutoConfigureMockMvc
+class SpringSecurityHelloWorldApplicationTests {
+
+  @Autowired
+  private MockMvc mockMvc;
+
+  @Test
+  void welcomePageIsPublic() throws Exception {
+    mockMvc.perform(get("/welcome"))
+        .andExpect(status().isOk())
+        .andExpect(view().name("hello"))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("Spring Security Hello World")));
+  }
+```
+
+```java
+  @Test
+  void adminPageRedirectsAnonymousUserToTheLoginPage() throws Exception {
+    mockMvc.perform(get("/admin"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/login"));
+  }
+```
+
+The welcome page is public, and the admin page sends an anonymous visitor to the login page. The other tests cover the rest of the story:
+
+* **Logging in:** `formLogin()` posts the username, password and CSRF token the way the login form does. A valid login is authenticated with the role `USER`; a wrong password or an unknown user is not, and ends on `/login?error`.
+
+```java
+  @Test
+  void validLoginAuthenticatesTheUser() throws Exception {
+    mockMvc.perform(formLogin().user("user").password("secret"))
+        .andExpect(authenticated().withUsername("user").withRoles("USER"))
+        .andExpect(redirectedUrl("/"));
+  }
+```
+
+* **Back to the requested page:** one test asks for `/admin`, logs in with the same session, and ends up on `/admin?continue`.
+* **Authorization:** a user with the role `GUEST` gets a 403 on `/admin`, and everything below `/admin` is protected too.
+* **Logout:** a `POST` to `/logout` with a CSRF token ends the session. Without the token it is a 403.
+
+Run the tests with:
+
+```shell
+./mvnw test
+```
+
+On Windows, use `mvnw test`. The test output ends like this:
+
+```text
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.codenotfound.security.SpringSecurityHelloWorldApplicationTests
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 12.45 s -- in com.codenotfound.security.SpringSecurityHelloWorldApplicationTests
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+```
+
+## Run it
+
+Start the application:
+
+```shell
+./mvnw spring-boot:run
+```
+
+Then use a second terminal (on Windows, Git Bash). Anyone can read the welcome page, but the admin page redirects to the login page. `-w` makes `curl` print the status code and the redirect target:
+
+```shell
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" http://localhost:8080/welcome
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" http://localhost:8080/admin
+```
+
+```text
+200 
+302 http://localhost:8080/login
+```
+
+To log in with `curl`, we keep the session in a cookie file, ask for `/admin` so that Spring Security saves the request, read the CSRF token from the login form, and post the credentials:
+
+```shell
+curl -s -o /dev/null -c cookies.txt http://localhost:8080/admin
+TOKEN=$(curl -s -b cookies.txt -c cookies.txt http://localhost:8080/login | sed -n 's/.*name="_csrf" type="hidden" value="\([^"]*\)".*/\1/p')
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -b cookies.txt -c cookies.txt -d username=user -d password=secret --data-urlencode "_csrf=$TOKEN" http://localhost:8080/login
+curl -s -b cookies.txt http://localhost:8080/admin | grep Welcome
+```
+
+```text
+302 http://localhost:8080/admin?continue
+  <p>Welcome <span>user</span></p>
+```
+
+With `password=wrong` the same `POST` ends on `302 http://localhost:8080/login?error`. And a logout without the token is turned away:
+
+```shell
+curl -s -o /dev/null -w "%{http_code}\n" -b cookies.txt -X POST http://localhost:8080/logout
+```
+
+```text
+403
+```
+
+Open [http://localhost:8080/admin](http://localhost:8080/admin) in a browser to see the generated login form. Log in with `user` and `secret`.
+
+In this tutorial you learned how to secure a Spring Boot web application with Spring Security: a `SecurityFilterChain` bean with one rule and form login, a user defined in `application.yml`, and a test that checks the public page, the login, the role and the logout.
+
+If you have a question or something is unclear, [open an issue or start a discussion](https://github.com/code-not-found/spring-security/issues).
