@@ -31,7 +31,8 @@ class SpringSecurityHelloWorldApplicationTests {
     mockMvc.perform(get("/welcome"))
         .andExpect(status().isOk())
         .andExpect(view().name("hello"))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("<title>Welcome Page</title>")));
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("<title>Welcome Page</title>")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("Hello World!")));
   }
 
   @Test
@@ -100,7 +101,7 @@ class SpringSecurityHelloWorldApplicationTests {
     mockMvc.perform(get("/admin").with(user("admin").roles("ADMIN")))
         .andExpect(status().isOk())
         .andExpect(view().name("admin"))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Welcome <span>admin</span>")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("Hello <span>admin</span>!")))
         .andExpect(content().string(org.hamcrest.Matchers.containsString("action=\"/logout\"")));
   }
 

@@ -1,12 +1,12 @@
 # Spring Security Hello World Example
 
-This is a hello world example that uses [Spring Security](https://spring.io/projects/spring-security) and [Spring Boot](https://spring.io/projects/spring-boot). Spring Security protects an admin page behind a login form, while a welcome page stays open to everyone. A single user, defined in the configuration file, can log in.
+This is a hello world example that uses [Spring Security](https://spring.io/projects/spring-security) and [Spring Boot](https://spring.io/projects/spring-boot). A welcome page says "Hello World!" to everyone. An admin page sits behind a login form, and says hello to the logged-in user by name. A single user, defined in the configuration file, can log in.
 
 It is for Java developers who are new to Spring Security, or who know the old XML configuration and want to see how it looks today.
 
 ## What You Will Build
 
-A small Spring MVC application with a public `/welcome` page and an `/admin` page that only a logged-in user with the role `ADMIN` can open. A Spring Boot test logs in, logs out and gets turned away, to prove it works.
+A small Spring MVC application with a public `/welcome` page that says "Hello World!", and an `/admin` page that says "Hello admin!" to a logged-in user with the role `ADMIN`, and to no one else. A Spring Boot test logs in, logs out and gets turned away, to prove it works.
 
 ## What You Need
 
@@ -213,14 +213,14 @@ public class HelloController {
   @GetMapping({"/", "/welcome"})
   public String welcome(Model model) {
     model.addAttribute("title", "Welcome Page");
-    model.addAttribute("message", "This is the welcome page: anyone can read it.");
+    model.addAttribute("message", "Hello World! Anyone can read this page.");
     return "hello";
   }
 
   @GetMapping("/admin")
   public String admin(Model model) {
     model.addAttribute("title", "Admin Page");
-    model.addAttribute("message", "This is the admin page: only a user with the role ADMIN can read it.");
+    model.addAttribute("message", "Only a user with the role ADMIN can read this page.");
     return "admin";
   }
 }
@@ -247,7 +247,7 @@ The welcome page only shows the two values and links to the admin page:
 </html>
 ```
 
-The admin page also greets the logged-in user and offers a logout button:
+The admin page also says hello to the logged-in user by name and offers a logout button:
 
 ```html
 <!DOCTYPE html>
@@ -259,7 +259,7 @@ The admin page also greets the logged-in user and offers a logout button:
 <body>
   <h1 th:text="${title}">Title</h1>
   <h2 th:text="${message}">Message</h2>
-  <p>Welcome <span sec:authentication="name">user</span></p>
+  <p>Hello <span sec:authentication="name">user</span>!</p>
   <form th:action="@{/logout}" method="post">
     <button type="submit">Log out</button>
   </form>
@@ -269,7 +269,7 @@ The admin page also greets the logged-in user and offers a logout button:
 
 Two things to notice:
 
-* `sec:authentication="name"` prints the name of the logged-in user. It comes from the Thymeleaf [Spring Security integration](https://www.thymeleaf.org/doc/articles/springsecurity.html).
+* `sec:authentication="name"` prints the name of the logged-in user, so the welcome page's "Hello World!" becomes "Hello admin!" here. It comes from the Thymeleaf [Spring Security integration](https://www.thymeleaf.org/doc/articles/springsecurity.html).
 * Logout is a **form with `method="post"`**, not a link. Spring Security's [CSRF protection](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html) requires a token on every request that changes something (POST, PUT, PATCH, DELETE). Another site can make your browser send such a request with your session cookie, but it can't read the token from our pages, so a forged request is turned away. Thymeleaf adds the token to a form that uses `th:action`: the page we get from the running application contains `<input type="hidden" name="_csrf" ...>`.
 
 ## Secure the Pages
@@ -375,7 +375,8 @@ class SpringSecurityHelloWorldApplicationTests {
     mockMvc.perform(get("/welcome"))
         .andExpect(status().isOk())
         .andExpect(view().name("hello"))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("<title>Welcome Page</title>")));
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("<title>Welcome Page</title>")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("Hello World!")));
   }
 
   @Test
@@ -444,7 +445,7 @@ class SpringSecurityHelloWorldApplicationTests {
     mockMvc.perform(get("/admin").with(user("admin").roles("ADMIN")))
         .andExpect(status().isOk())
         .andExpect(view().name("admin"))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("Welcome <span>admin</span>")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("Hello <span>admin</span>!")))
         .andExpect(content().string(org.hamcrest.Matchers.containsString("action=\"/logout\"")));
   }
 
@@ -501,49 +502,52 @@ On Windows, use `mvnw test`. The test output ends like this:
 
 ## Run it
 
-Start the application:
+Start the application (on Windows, use `mvnw` instead of `./mvnw`):
 
 ```shell
 ./mvnw spring-boot:run
 ```
 
-Then use a second terminal (on Windows, Git Bash). Anyone can read the welcome page, but the admin page redirects to the login page. `-w` makes `curl` print the status code and the redirect target:
-
-```shell
-curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" http://localhost:8080/welcome
-curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" http://localhost:8080/admin
-```
+Maven compiles the code and starts the application on an embedded Tomcat on port 8080:
 
 ```text
-200 
-302 http://localhost:8080/login
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.1)
+
+2026-12-20T22:24:06.913+01:00  INFO 10084 --- [           main] .c.s.SpringSecurityHelloWorldApplication : Starting SpringSecurityHelloWorldApplication using Java 25.0.5.1 with PID 10084 (C:\repos\spring-security\spring-security-hello-world\target\classes started by Wim in C:\repos\spring-security\spring-security-hello-world)
+2026-12-20T22:24:06.937+01:00  INFO 10084 --- [           main] .c.s.SpringSecurityHelloWorldApplication : No active profile set, falling back to 1 default profile: "default"
+2026-12-20T22:24:11.883+01:00  INFO 10084 --- [           main] .c.s.SpringSecurityHelloWorldApplication : Started SpringSecurityHelloWorldApplication in 6.588 seconds (process running for 7.621)
 ```
 
-To log in with `curl`, we keep the session in a cookie file, ask for `/admin` so that Spring Security saves the request, read the CSRF token from the login form, and post the credentials:
+Open a web browser and go to [http://localhost:8080/welcome](http://localhost:8080/welcome). Anyone can read the welcome page and its "Hello World!":
 
-```shell
-curl -s -o /dev/null -c cookies.txt http://localhost:8080/admin
-TOKEN=$(curl -s -b cookies.txt -c cookies.txt http://localhost:8080/login | sed -n 's/.*name="_csrf" type="hidden" value="\([^"]*\)".*/\1/p')
-curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -b cookies.txt -c cookies.txt -d username=admin -d password=s3cr3t --data-urlencode "_csrf=$TOKEN" http://localhost:8080/login
-curl -s -b cookies.txt http://localhost:8080/admin | grep Welcome
-```
+![The welcome page](images/welcome-page.png)
 
-```text
-302 http://localhost:8080/admin?continue
-  <p>Welcome <span>admin</span></p>
-```
+Click **Go to the admin page**. We are not logged in, so Spring Security sends us to `/login`, the login form it generates:
 
-With `password=wrong` the same `POST` ends on `302 http://localhost:8080/login?error`. And a logout without the token is turned away:
+![The login form that Spring Security generates](images/login-page.png)
 
-```shell
-curl -s -o /dev/null -w "%{http_code}\n" -b cookies.txt -X POST http://localhost:8080/logout
-```
+Log in with the username `admin` and a wrong password. Spring Security sends us back to the form, at `/login?error`:
 
-```text
-403
-```
+![The login form after a wrong password](images/login-error.png)
 
-Open [http://localhost:8080/admin](http://localhost:8080/admin) in a browser to see the generated login form. Log in with `admin` and `s3cr3t`.
+Now log in with `admin` and `s3cr3t`. Spring Security remembered that we asked for the admin page, and sends us there, at `/admin?continue`. The page says hello to the logged-in user, "Hello admin!":
+
+![The admin page after the login](images/admin-page.png)
+
+Click **Log out**. The logout form posts to `/logout` with its CSRF token, Spring Security ends the session and shows the login form again, at `/login?logout`:
+
+![The login form after the logout](images/logged-out.png)
+
+The tests cover what is hard to show in a browser: a user without the role `ADMIN`, who gets a 403 on the admin page, and a logout without a CSRF token.
+
+Stop the application with `Ctrl+C`.
 
 In this tutorial you learned how to secure a Spring Boot web application with Spring Security: a `SecurityFilterChain` bean with one rule and form login, a user defined in `application.yml`, and a test that checks the public page, the login, the role and the logout.
 

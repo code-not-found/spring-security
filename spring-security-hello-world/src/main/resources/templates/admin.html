@@ -7,7 +7,7 @@
 <body>
   <h1 th:text="${title}">Title</h1>
   <h2 th:text="${message}">Message</h2>
-  <p>Welcome <span sec:authentication="name">user</span></p>
+  <p>Hello <span sec:authentication="name">user</span>!</p>
   <form th:action="@{/logout}" method="post">
     <button type="submit">Log out</button>
   </form>

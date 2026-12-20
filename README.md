@@ -8,13 +8,13 @@
 
 Hands-on tutorials that get you up and running with [Spring Security](https://spring.io/projects/spring-security) in record time.
 
-Every tutorial is a **self-contained Maven project** with detailed explanations, working source code and a test that proves it works. The explanation lives in the `README.md` of each folder, right next to the code it describes. Everything is built and tested on every change with **Spring Boot 4.2** and **Java 25**.
+Every tutorial is a **self-contained Maven project** with a detailed explanation, working source code and tests that prove it works. Each tutorial's `README.md` sits right next to the code and walks you through it step by step. It includes a **Run it** section that shows you how to start the application and try it yourself. All tutorials use **Spring Boot 4.2** and **Java 25**.
 
 ## What is Spring Security?
 
-[Spring Security](https://spring.io/projects/spring-security) is the standard framework for securing Spring applications. It takes care of authentication (who is the caller?) and authorization (what may the caller do?), and protects against common attacks such as CSRF and session fixation.
+[Spring Security](https://spring.io/projects/spring-security) is the standard framework for securing Spring applications. It takes care of authentication (who is the caller?) and authorization (what may the caller do?), and protects against common attacks out of the box.
 
-Spring Boot does the setup for you: it registers the security filter chain with the servlet container and creates a first user from a few properties, so you only describe the rules for your application.
+Spring Boot sets up Spring Security with sensible defaults, so you only add the configuration your application needs.
 
 ## Tutorials
 
@@ -26,13 +26,12 @@ _Would you like to see another tutorial? [Open an issue](https://github.com/code
 
 | Tutorial | What you will learn |
 | --- | --- |
-| [Spring Security Hello World Example](spring-security-hello-world/README.md) | Protect a page with form login, a `SecurityFilterChain` and an in-memory user, and test it with MockMvc |
+| [Spring Security Hello World Example](spring-security-hello-world/README.md) | Secure a hello world web app with a `SecurityFilterChain` that restricts an admin page to users with the role `ADMIN`, leaves the other pages public, and adds form login and logout. Test the rules with MockMvc |
 
 ## Requirements
 
-* A JDK. The tutorials use **Java 25**, a free open source build is available from [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=25). Spring Boot 4 runs on Java 17 and higher, so an older JDK works if you change the `java.version` property in the `pom.xml`.
-* Nothing else: every project contains the [Maven wrapper](https://maven.apache.org/tools/wrapper/), so you build it with `./mvnw verify` (`mvnw verify` on Windows). Run `./mvnw verify` in the repository root to build all tutorials at once.
-* The tests run against the application in the same JVM, so nothing else needs installing.
+* A JDK 25. A free open source build is available from [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=25). Spring Boot 4 runs on Java 17 and higher, so an older JDK works if you change the `java.version` property in the `pom.xml`.
+* Nothing else: every project contains the [Maven wrapper](https://maven.apache.org/tools/wrapper/), so you build it with `./mvnw verify` (`mvnw verify` on Windows). Run `./mvnw verify` in the repository root to build all tutorials at once. The tests run against the application in the same JVM.
 
 ## References
 
@@ -40,3 +39,4 @@ _Would you like to see another tutorial? [Open an issue](https://github.com/code
 * [Spring Security - Reference Documentation](https://docs.spring.io/spring-security/reference/index.html)
 * [GitHub - spring-projects/spring-security](https://github.com/spring-projects/spring-security)
 * [Stack Overflow - Spring Security Questions](https://stackoverflow.com/questions/tagged/spring-security)
+* [Reddit - r/SpringBoot](https://www.reddit.com/r/SpringBoot/)

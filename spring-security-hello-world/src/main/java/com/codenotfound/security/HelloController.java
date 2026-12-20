@@ -10,14 +10,14 @@ public class HelloController {
   @GetMapping({"/", "/welcome"})
   public String welcome(Model model) {
     model.addAttribute("title", "Welcome Page");
-    model.addAttribute("message", "This is the welcome page: anyone can read it.");
+    model.addAttribute("message", "Hello World! Anyone can read this page.");
     return "hello";
   }
 
   @GetMapping("/admin")
   public String admin(Model model) {
     model.addAttribute("title", "Admin Page");
-    model.addAttribute("message", "This is the admin page: only a user with the role ADMIN can read it.");
+    model.addAttribute("message", "Only a user with the role ADMIN can read this page.");
     return "admin";
   }
 }
