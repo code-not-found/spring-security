@@ -583,4 +583,6 @@ Stop the application with `Ctrl+C`.
 
 In this tutorial you learned how to secure a Spring Boot web application with Spring Security: a `SecurityFilterChain` bean whose rules open the welcome page, restrict the admin page to the role `ADMIN` and require a login for everything else, form login and logout, a user defined in `application.yml`, and a test that checks the public page, the login, the role and the logout.
 
+Next, follow one request through the filters Spring Security builds from these rules, in the [Spring Security Filter Chain Example](../spring-security-filter-chain/README.md).
+
 If you have a question or something is unclear, [open an issue or start a discussion](https://github.com/code-not-found/spring-security/issues).
