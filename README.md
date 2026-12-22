@@ -14,7 +14,7 @@ Every tutorial is a **self-contained Maven project** with a detailed explanation
 
 [Spring Security](https://spring.io/projects/spring-security) is the standard framework for securing Spring applications. It takes care of authentication (who is the caller?) and authorization (what may the caller do?), and protects against common attacks out of the box.
 
-Spring Boot sets up Spring Security with sensible defaults, so you only add the configuration your application needs.
+Spring Boot sets up Spring Security as soon as it is on the classpath: every endpoint is secured by default, and you only add configuration where your application needs something different.
 
 ## Tutorials
 
@@ -26,7 +26,7 @@ _Would you like to see another tutorial? [Open an issue](https://github.com/code
 
 | Tutorial | What you will learn |
 | --- | --- |
-| [Spring Security Hello World Example](spring-security-hello-world/README.md) | Secure a hello world web app with a `SecurityFilterChain` that opens a welcome page to everyone, restricts an admin page to users with the role `ADMIN`, requires a login for every other page, and adds form login and logout. Test the rules with MockMvc |
+| [Spring Security Hello World Example](spring-security-hello-world/README.md) | Secure a web app with a `SecurityFilterChain`: a public page, an admin page for the role `ADMIN`, and form login and logout, tested with `MockMvc` |
 
 ## Requirements
 
