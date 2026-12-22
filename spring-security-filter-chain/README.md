@@ -22,9 +22,50 @@ A REST API with HTTP Basic and two users: `/api/public` for everyone, `/api/me` 
 
 Every request to a Spring web application passes through a chain of servlet filters before it reaches a controller. Spring Security adds **one filter to that chain, which runs a chain of its own**: the servlet container calls a [`DelegatingFilterProxy`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-delegatingfilterproxy), which hands the request to a Spring bean, the [`FilterChainProxy`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-filterchainproxy). That bean picks the first [`SecurityFilterChain`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-securityfilterchain) that matches the request, and runs its filters one after the other.
 
+The core idea: those filters ask every request two questions before any controller code runs.
+
+```mermaid
+flowchart LR
+    Request(["request"]) --> Who
+    subgraph Security["Spring Security, in front of the application"]
+        direction LR
+        Who{"Who are you?<br/>authentication"} -- "a user, or anonymous" --> May{"May you do this?<br/>authorization"}
+    end
+    May -- "yes" --> Controller["Controller<br/>knows the current user"]
+    Who -- "wrong password" --> E401["401 Unauthorized"]
+    May -- "no, not logged in" --> E401
+    May -- "no, logged in" --> E403["403 Forbidden"]
+```
+
 Each filter does one job. One reads the username and password from the request, one puts an anonymous user in place when nobody logged in, one checks the rules, and one turns a "no" into a 401 or a 403. The order matters: a filter can only use what the filters before it did.
 
 The filters that log a user in store the result in the [`SecurityContextHolder`](https://docs.spring.io/spring-security/reference/servlet/authentication/architecture.html#servlet-authentication-securitycontextholder), which keeps it for the thread that handles the request. That is where everything after them finds **the current user**: the other filters, our own filter and the controller.
+
+Put together, with four of the filters that our API will run:
+
+```mermaid
+flowchart TB
+    Request(["HTTP request"]) --> Servlet
+    subgraph Servlet["Servlet filter chain"]
+        direction TB
+        Other["other servlet filters"] --> Proxy["DelegatingFilterProxy"]
+    end
+    Proxy -- "hands the request to a Spring bean" --> FCP["FilterChainProxy"]
+    FCP -- "picks the first chain that matches" --> SFC
+    subgraph SFC["SecurityFilterChain"]
+        direction TB
+        Basic["BasicAuthenticationFilter<br/>reads the username and password"]
+        Anon["AnonymousAuthenticationFilter<br/>anonymousUser when nobody logged in"]
+        ETF["ExceptionTranslationFilter<br/>turns a no into a 401 or a 403"]
+        Authz["AuthorizationFilter<br/>checks the rules"]
+        Basic --> Anon --> ETF --> Authz
+    end
+    Authz -- "the rest of the servlet chain" --> Controller["Controller"]
+    Basic -. "stores the user" .-> Holder[("SecurityContextHolder")]
+    Anon -. "stores anonymousUser" .-> Holder
+    Holder -. "the current user" .-> Authz
+    Holder -. "the current user" .-> Controller
+```
 
 To see all of this, we build an API with three endpoints, print its chain, and follow a request through it.
 
@@ -742,24 +783,6 @@ Read it from the top, and you follow the diagram:
 When a request gets a 401 or a 403 you didn't expect, this log tells you which filter said no.
 
 The tests check the same requests, and one thing the log only shows: the exact place of our filter in the chain, so an upgrade that moves it fails the build. Stop the application with `Ctrl+C`.
-
-## Common problems
-
-**The filter chain in an answer has other filters than yours.** Older answers list `SecurityContextPersistenceFilter` and `FilterSecurityInterceptor`. Spring Security 6 replaced them with `SecurityContextHolderFilter` and `AuthorizationFilter`, and in Spring Security 7 `FilterSecurityInterceptor` is gone and `SecurityContextPersistenceFilter` is deprecated. Don't trust a list, print yours: set `org.springframework.security.web.DefaultSecurityFilterChain` to `DEBUG`, as in our `application.yml`. ([How Spring Security Filter Chain works](https://stackoverflow.com/q/41480102))
-
-**There is no `web.xml` to declare the `DelegatingFilterProxy`.** Spring Boot registers it for you (`SecurityFilterAutoConfiguration`), and it hands every request to the `springSecurityFilterChain` bean, the `FilterChainProxy`. ([What's the point of Spring MVC's DelegatingFilterProxy?](https://stackoverflow.com/q/6725234))
-
-**You need the current user in a controller.** Ask for it as a parameter: `Authentication` for the name and the authorities, `@AuthenticationPrincipal` for your `UserDetails`. Outside a controller, on the same thread, use `SecurityContextHolder.getContext().getAuthentication()`. Cast `getPrincipal()` only after you checked its type: for an anonymous caller it is the `String` `anonymousUser`. ([proper way to obtain current username](https://stackoverflow.com/q/248562) · [How to get active user's UserDetails](https://stackoverflow.com/q/8764545) · [Get UserDetails object from Security Context](https://stackoverflow.com/q/6161985) · [How to get the current logged in user object](https://stackoverflow.com/q/32052076))
-
-**`@AuthenticationPrincipal` gives `null`.** The principal isn't of the parameter's type. For an anonymous caller it is a `String`, and with some logins it is the username instead of a `UserDetails`. Log `authentication.getPrincipal().getClass()` to see what yours is, and either check for `null` or make sure the rules keep anonymous callers out. ([Spring Security @AuthenticationPrincipal](https://stackoverflow.com/q/33616386))
-
-**The user is `anonymousUser`, and `isAuthenticated()` is `true`.** That is the `AnonymousAuthenticationFilter`: when nobody logged in, it puts an `AnonymousAuthenticationToken` in the `SecurityContextHolder`, so the context is never empty. Check for that type, or for the authority `ROLE_ANONYMOUS`, instead of `isAuthenticated()`. ([Why is the 'anonymousUser' authenticated in Spring Security?](https://stackoverflow.com/q/26101738))
-
-**Many users are logged in, so whose principal do you get?** Always the one of the current request. The `SecurityContextHolder` keeps the user per thread, the `SecurityContextHolderFilter` sets it up at the start of the request, and the `FilterChainProxy` clears it at the end. ([What's the "principal" in Spring Security?](https://stackoverflow.com/q/37499307))
-
-**Your filter can't see the logged-in user.** It runs before the filter that logs the user in: a servlet filter ordered before the `springSecurityFilterChain`, or a filter added to the chain before the `BasicAuthenticationFilter`. Add it after the login filters with `addFilterAfter`, as `SecurityConfig` does, and read the user from the `SecurityContextHolder`, not from the session. With HTTP Basic there is no user in the session at all. ([Access the current authenticated User inside a servlet Filter](https://stackoverflow.com/q/26126586) · [How to write a custom filter in spring security?](https://stackoverflow.com/q/11928637))
-
-**Your filter runs twice.** Spring Boot registers every `Filter` bean with the servlet container, and `addFilterAfter` adds it to the security chain as well. Don't make it a bean: create it with `new` in `SecurityConfig`. If it must be a bean, register it with a disabled `FilterRegistrationBean`. Extending `OncePerRequestFilter` hides the second run, but not the second registration. ([Spring security custom filter called multiple times](https://stackoverflow.com/q/29285607) · [Prevent Spring Boot from registering a servlet filter](https://stackoverflow.com/q/28421966))
 
 In this tutorial you learned how a request travels through the Spring Security filter chain: how to print the chain your application runs and follow one request through it in the log, which filter sends a 401 and which a 403, how to add a filter of your own in the right place, and how to get the current user with an `Authentication` parameter, `@AuthenticationPrincipal` and the `SecurityContextHolder`, with a test for each of them.
 
