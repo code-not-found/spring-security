@@ -1,0 +1,12 @@
+spring:
+  security:
+    user:
+      name: admin
+      password: s3cr3t
+      roles: ADMIN
+
+logging:
+  level:
+    root: WARN
+    com.codenotfound: INFO
+    org.springframework.boot.tomcat.TomcatWebServer: INFO
