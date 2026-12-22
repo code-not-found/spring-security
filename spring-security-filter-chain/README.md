@@ -1,12 +1,10 @@
 # Spring Security Filter Chain Example
 
-This example follows one request through the [Spring Security](https://spring.io/projects/spring-security) filter chain of a [Spring Boot](https://spring.io/projects/spring-boot) REST API, and gets the logged-in user at the end. It prints the chain the application really runs, shows which filter turns a request away with a 401 or a 403, and adds a filter of our own that logs who is calling.
-
-It is for Java developers who know the basics of Spring Security, for example from the [hello world example](../spring-security-hello-world/README.md), and want to see what happens between the request and the controller.
+This example builds a [Spring Boot](https://spring.io/projects/spring-boot) REST API and follows one request through the API's servlet filters to the controller. [Spring Security](https://spring.io/projects/spring-security) hooks its own security filter chain into those filters. It prints the chain the application really runs, shows which filter turns a request away with a 401 or a 403, and adds a filter of our own that logs who is calling.
 
 ## What You Will Build
 
-A REST API with HTTP Basic and two users: `/api/public` for everyone, `/api/me` that returns the logged-in user, and `/api/admin` for the role `ADMIN`. A Spring Boot test checks the filters of the chain in their order, and sends the requests that pass and the ones that get a 401 or a 403.
+A REST API with three endpoints: `/api/public` for everyone, `/api/me` that returns the logged-in user, and `/api/admin` for the role `ADMIN`. Two users, `user` and `admin`, log in with [HTTP Basic authentication](https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/basic.html). A Spring Boot test checks the filters of the chain in their order, and sends the requests that pass and the ones that get a 401 or a 403.
 
 ## What You Need
 
@@ -20,26 +18,28 @@ A REST API with HTTP Basic and two users: `/api/public` for everyone, `/api/me` 
 
 ## What is the Security Filter Chain?
 
-Every request to a Spring web application passes through a chain of servlet filters before it reaches a controller. Spring Security adds **one filter to that chain, which runs a chain of its own**: the servlet container calls a [`DelegatingFilterProxy`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-delegatingfilterproxy), which hands the request to a Spring bean, the [`FilterChainProxy`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-filterchainproxy). That bean picks the first [`SecurityFilterChain`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-securityfilterchain) that matches the request, and runs its filters one after the other.
+Every request to a Spring web application passes through a chain of servlet filters before it reaches a controller. Spring Security adds **one filter to that chain, which runs a chain of its own**: the servlet container calls a [`DelegatingFilterProxy`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-delegatingfilterproxy), which hands the request to a Spring bean, the [`FilterChainProxy`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-filterchainproxy).
 
-The core idea: those filters ask every request two questions before any controller code runs.
+The proxy is there because the servlet container manages its filters itself and doesn't know the Spring application context: the proxy is a plain servlet filter that the container can call, and it finds the bean in that context. The `FilterChainProxy` picks the first [`SecurityFilterChain`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-securityfilterchain) that matches the request, and runs its filters one after the other.
+
+The core idea: those security filters ask every request two questions before any controller code runs.
 
 ```mermaid
-flowchart LR
+flowchart TB
     Request(["request"]) --> Who
     subgraph Security["Spring Security, in front of the application"]
-        direction LR
+        direction TB
         Who{"Who are you?<br/>authentication"} -- "a user, or anonymous" --> May{"May you do this?<br/>authorization"}
     end
-    May -- "yes" --> Controller["Controller<br/>knows the current user"]
     Who -- "wrong password" --> E401["401 Unauthorized"]
     May -- "no, not logged in" --> E401
+    May -- "yes" --> Controller["Controller<br/>knows the current user"]
     May -- "no, logged in" --> E403["403 Forbidden"]
 ```
 
 Each filter does one job. One reads the username and password from the request, one puts an anonymous user in place when nobody logged in, one checks the rules, and one turns a "no" into a 401 or a 403. The order matters: a filter can only use what the filters before it did.
 
-The filters that log a user in store the result in the [`SecurityContextHolder`](https://docs.spring.io/spring-security/reference/servlet/authentication/architecture.html#servlet-authentication-securitycontextholder), which keeps it for the thread that handles the request. That is where everything after them finds **the current user**: the other filters, our own filter and the controller.
+The filters that authenticate a user put the result in the [`SecurityContextHolder`](https://docs.spring.io/spring-security/reference/servlet/authentication/architecture.html#servlet-authentication-securitycontextholder), which keeps it for the thread that handles the request. That is where everything after them finds **the current user**: the other filters, our own filter and the controller.
 
 Put together, with four of the filters that our API will run:
 
@@ -67,7 +67,7 @@ flowchart TB
     Holder -. "the current user" .-> Controller
 ```
 
-To see all of this, we build an API with three endpoints, print its chain, and follow a request through it.
+In the rest of this tutorial, we build an API with three endpoints, print its chain, and follow a request through it.
 
 ## General Project Overview
 
@@ -208,7 +208,7 @@ The starters in our `pom.xml` put Spring Security, Spring MVC and Jackson on the
 | A `BasicErrorController` at `/error` (`ErrorMvcAutoConfiguration`) | The servlet container: after a 401 or a 403 it forwards the request to `/error`, which writes the JSON error body | The defaults |
 | A JSON mapper (`JacksonAutoConfiguration`) | Spring MVC, to write the records `ApiController` returns | The defaults |
 
-Spring Boot doesn't create its own user this time: the `InMemoryUserDetailsManager` bean in `SecurityConfig` takes its place, so there is no generated password in the log.
+In the [hello world example](../spring-security-hello-world/README.md#spring-boot-setup), Spring Boot created the user from the `spring.security.user.*` properties. This time it doesn't create one: the `SecurityConfig` class we write in the next section defines an `InMemoryUserDetailsManager` bean that takes its place, so there is no generated password in the log.
 
 The only configuration we write is `application.yml`:
 
@@ -264,23 +264,23 @@ public class SecurityConfig {
 }
 ```
 
+Spring Boot picks this chain up without any extra wiring. `@SpringBootApplication` scans its own package, so it finds `SecurityConfig` and registers both beans. Spring Security puts every `SecurityFilterChain` bean into the `FilterChainProxy`. And Spring Boot's own default chain, which asks for a login on every URL, is only created when there is no `SecurityFilterChain` bean: ours [takes its place](https://docs.spring.io/spring-boot/reference/web/spring-security.html#web.security.spring-mvc).
+
 Every call on `HttpSecurity` adds or configures filters:
 
 * `authorizeHttpRequests(...)` adds the `AuthorizationFilter`, the last filter of the chain. It checks the rules in order: `/api/public` and `/error` are open, `/api/admin` needs the role `ADMIN`, and every other URL needs a logged-in user. `/error` must be open because the servlet container forwards a 401 or a 403 there, and the chain runs again for that forward.
 * `httpBasic(...)` adds the `BasicAuthenticationFilter`, which reads the username and password from the `Authorization` header of every request. When nobody is logged in and a rule says no, it answers with a 401 and a `WWW-Authenticate: Basic` header.
 * `addFilterAfter(...)` puts our `CurrentUserLoggingFilter` right after the [`AnonymousAuthenticationFilter`](https://docs.spring.io/spring-security/reference/servlet/authentication/anonymous.html#anonymous-overview). [`addFilterBefore` and `addFilterAt`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#adding-custom-filter) place a filter the same way.
-* The rest of the chain, such as the `CsrfFilter`, the `LogoutFilter` and the `ExceptionTranslationFilter`, comes with `HttpSecurity` by default.
+* The other filters, such as the `CsrfFilter`, the `LogoutFilter` and the `ExceptionTranslationFilter`, are already there when we get `HttpSecurity`: the bean that Spring Security injects into `securityFilterChain(...)` has already called `csrf()`, `logout()`, `exceptionHandling()` and a few more, in [`HttpSecurityConfiguration`](https://github.com/spring-projects/spring-security/blob/7.2.1/config/src/main/java/org/springframework/security/config/annotation/web/configuration/HttpSecurityConfiguration.java#L114-L144). The reference docs only hint at this, in [Hello Web Security Java Configuration](https://docs.spring.io/spring-security/reference/servlet/configuration/java.html#jc-hello-wsca), so we check it ourselves: the chain we print in [Run it](#run-it) shows them all.
 
 The [`InMemoryUserDetailsManager`](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/provisioning/InMemoryUserDetailsManager.html) holds two users: `user` with the role `USER`, and `admin` with the role `ADMIN`. The `BasicAuthenticationFilter` looks them up to check the password.
 
 > [!WARNING]
 > `{noop}` means the passwords are stored as plain text, and they sit in the code. That is fine for a tutorial and for a local demo. In a real application the users come from a database or an identity provider, with hashed passwords. HTTP Basic sends the password with every request, so outside your own machine it needs HTTPS.
 
-The `CsrfFilter` stays on. It only checks requests that change something, such as a `POST`, and our API has only `GET` endpoints.
-
 ## Add a Filter of Our Own
 
-`CurrentUserLoggingFilter` logs every request that reaches it, with the user and the authorities:
+To show how a custom filter fits into the chain, we add `CurrentUserLoggingFilter`. It logs every request that reaches it, with the user and the authorities:
 
 ```java
 package com.codenotfound.security;
@@ -322,7 +322,7 @@ What to notice:
 * It reads the user from the `SecurityContextHolder`. That works anywhere on the thread that handles the request, after the filter that logged the user in: in a filter, a service or a controller.
 * It runs after the `AnonymousAuthenticationFilter`, so `getAuthentication()` is never `null`: a caller who didn't log in is `anonymousUser`, with the authority `ROLE_ANONYMOUS`. A filter in front of the chain, or before `BasicAuthenticationFilter`, would not see the user at all.
 * `filterChain.doFilter(...)` passes the request on to the next filter. A filter that leaves it out ends the request there.
-* It is **not a Spring bean**: `SecurityConfig` creates it with `new`. Spring Boot registers every `Filter` bean with the servlet container as well, after the security chain. We tried it: a plain `Filter` with `@Component`, added to the chain, logs every request twice. A `OncePerRequestFilter` skips the second run, but it is still registered twice. When the filter must be a bean, the reference docs show the way out: [a disabled `FilterRegistrationBean`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#_declaring_your_filter_as_a_bean).
+* It is **not a Spring bean**: `SecurityConfig` creates it with `new`. Spring Boot registers every `Filter` bean with the servlet container as well, after the security chain. When the filter must be a bean, the reference docs show the way out: [a disabled `FilterRegistrationBean`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#_declaring_your_filter_as_a_bean).
 
 ## Get the Current User
 
@@ -380,38 +380,37 @@ public class ApiController {
 What happens when `curl` asks for `/api/me`, with the right password, a wrong one, or none at all:
 
 ```mermaid
+%%{init: {"sequence": {"width": 110, "actorMargin": 15}}}%%
 sequenceDiagram
     actor Client as curl
-    participant Proxy as DelegatingFilterProxy
-    participant Chain as FilterChainProxy
-    participant Basic as BasicAuthenticationFilter
-    participant Anon as AnonymousAuthenticationFilter
-    participant Ours as CurrentUserLoggingFilter
-    participant ETF as ExceptionTranslationFilter
-    participant Authz as AuthorizationFilter
-    participant Api as ApiController
+    participant Chain as FilterChain<br/>Proxy
+    participant Basic as Basic<br/>Authentication<br/>Filter
+    participant Anon as Anonymous<br/>Authentication<br/>Filter
+    participant Ours as CurrentUser<br/>Logging<br/>Filter
+    participant ETF as Exception<br/>Translation<br/>Filter
+    participant Authz as Authorization<br/>Filter
+    participant Api as Api<br/>Controller
 
-    Client->>Proxy: GET /api/me
-    Proxy->>Chain: hand over to the springSecurityFilterChain bean
-    Chain->>Basic: filters 1 to 6, then filter 7
+    Client->>Chain: GET /api/me,<br/>through the<br/>DelegatingFilterProxy
+    Chain->>Basic: filters 1 to 6,<br/>then filter 7
     alt wrong password
         Basic-->>Client: 401, no other filter runs
     else right password
-        Basic->>Basic: store user, ROLE_USER and FACTOR_PASSWORD in the SecurityContextHolder
+        Basic->>Basic: store user,<br/>ROLE_USER and<br/>FACTOR_PASSWORD<br/>in the Security<br/>ContextHolder
     else no Authorization header
         Basic->>Basic: nothing to do
     end
-    Basic->>Anon: filters 8 and 9, then filter 10
-    Anon->>Anon: nobody logged in? Then anonymousUser with ROLE_ANONYMOUS
+    Basic->>Anon: filters 8 and 9,<br/>then filter 10
+    Anon->>Anon: nobody logged in?<br/>Then anonymousUser<br/>with ROLE_ANONYMOUS
     Anon->>Ours: filter 11
-    Ours->>Ours: read the SecurityContextHolder and log the user
+    Ours->>Ours: read the<br/>Security<br/>ContextHolder,<br/>log the user
     Ours->>ETF: filter 12
-    ETF->>Authz: filter 13, inside a try block
+    ETF->>Authz: filter 13,<br/>in a try block
     alt anonymousUser
-        Authz-->>ETF: AuthorizationDeniedException
+        Authz-->>ETF: Authorization<br/>Denied<br/>Exception
         ETF-->>Client: 401 from the BasicAuthenticationEntryPoint
     else user, but on /api/admin
-        Authz-->>ETF: AuthorizationDeniedException
+        Authz-->>ETF: Authorization<br/>Denied<br/>Exception
         ETF-->>Client: 403 from the AccessDeniedHandlerImpl
     else the rule is met
         Authz->>Api: me(authentication)

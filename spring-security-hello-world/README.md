@@ -2,8 +2,6 @@
 
 This is a hello world example that uses [Spring Security](https://spring.io/projects/spring-security) and [Spring Boot](https://spring.io/projects/spring-boot). A welcome page says "Hello World!" to everyone. An admin page sits behind a login form, and says hello to the logged-in user by name. A single user, defined in the configuration file, can log in.
 
-It is for Java developers who are new to Spring Security, or who know the old XML configuration and want to see how it looks today.
-
 ## What You Will Build
 
 A small Spring MVC application with a public `/welcome` page that says "Hello World!", and an `/admin` page that says "Hello admin!" to a logged-in user with the role `ADMIN`, and to no one else. A Spring Boot test logs in, logs out and gets turned away, to prove it works.
