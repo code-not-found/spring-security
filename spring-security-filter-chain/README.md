@@ -1,6 +1,6 @@
 # Spring Security Filter Chain Example
 
-This example builds a [Spring Boot](https://spring.io/projects/spring-boot) REST API and follows one request through the API's servlet filters to the controller. [Spring Security](https://spring.io/projects/spring-security) hooks its own security filter chain into those filters. It prints the chain the application really runs, shows which filter turns a request away with a 401 or a 403, and adds a filter of our own that logs who is calling.
+This example builds a [Spring Boot](https://spring.io/projects/spring-boot) REST API and follows one request through the API's servlet filters to the controller. [Spring Security](https://spring.io/projects/spring-security) hooks its own security filter chain into those filters. The example prints the security filters that our application runs, shows which filter turns a request away with a 401 or a 403, and adds a filter of our own that logs who is calling.
 
 ## What You Will Build
 
@@ -104,7 +104,7 @@ spring-security-filter-chain
 
 We build the project with [Maven](https://maven.apache.org/). Maven reads the `pom.xml` and downloads every dependency it lists, such as Spring Boot and Spring Security, together with the libraries those depend on.
 
-The project contains the Maven wrapper, so there is nothing to install: `./mvnw` (`mvnw` on Windows) downloads Maven 3.10 on first use. It runs with the JDK in `JAVA_HOME` or on the `PATH`.
+The project contains the Maven wrapper, so there is nothing to install: `./mvnw` (`mvnw` on Windows) downloads Maven 3.10 on first use. Maven uses the Java installation in `JAVA_HOME` or on the `PATH`. That must be a JDK: a JRE can run Maven, but it has no compiler to build the project.
 
 > [!NOTE]
 > Spring Boot 4 runs on Java 17 and higher. To build with an older JDK, change the `java.version` property in the `pom.xml`.
@@ -259,7 +259,7 @@ public class SecurityConfig {
   @Bean
   InMemoryUserDetailsManager userDetailsManager() {
     return new InMemoryUserDetailsManager(
-        User.withUsername("user").password("{noop}password").roles("USER").build(),
+        User.withUsername("user").password("{noop}p4ssw0rd").roles("USER").build(),
         User.withUsername("admin").password("{noop}s3cr3t").roles("ADMIN").build());
   }
 }
@@ -270,7 +270,7 @@ Spring Boot picks this chain up without any extra wiring. `@SpringBootApplicatio
 Every call on `HttpSecurity` adds or configures filters:
 
 * `authorizeHttpRequests(...)` adds the [`AuthorizationFilter`](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/access/intercept/AuthorizationFilter.html), the last filter of the chain. It checks the rules in order: `/api/public` and `/error` are open, `/api/admin` needs the role `ADMIN`, and every other URL needs a logged-in user. `/error` is where Spring Boot writes the JSON body of an error response. This is not a redirect: Tomcat forwards the request there inside the server, and the caller gets one response, with the 401 or the 403. `/error` must be open for callers who aren't logged in: the chain runs again for the forward, and without the rule it would say no a second time, which leaves the 401 without its JSON body. A 403 doesn't need the rule: that caller is still logged in during the forward.
-* `httpBasic(...)` adds the [`BasicAuthenticationFilter`](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/authentication/www/BasicAuthenticationFilter.html), which reads the username and password from the `Authorization` header of every request. When nobody is logged in and a rule says no, it answers with a 401 and a `WWW-Authenticate: Basic` header.
+* `httpBasic(...)` adds the [`BasicAuthenticationFilter`](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/authentication/www/BasicAuthenticationFilter.html), which reads the username and password from the `Authorization` header of every request. When nobody is logged in and a rule says no, it answers with a 401 and a `WWW-Authenticate: Basic` header. `withDefaults()` keeps the default settings; to change one, such as the realm name, pass a lambda instead: `httpBasic(basic -> basic.realmName("My API"))`.
 * `addFilterAfter(...)` puts our `CurrentUserLoggingFilter` right after the [`AnonymousAuthenticationFilter`](https://docs.spring.io/spring-security/reference/servlet/authentication/anonymous.html#anonymous-overview). [`addFilterBefore` and `addFilterAt`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#adding-custom-filter) place a filter the same way.
 * The other filters, such as the [`CsrfFilter`](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/csrf/CsrfFilter.html), the `LogoutFilter` and the `ExceptionTranslationFilter`, are already there when we get `HttpSecurity`: the bean that Spring Security injects into `securityFilterChain(...)` has already called `csrf()`, `logout()`, `exceptionHandling()` and a few more, in [`HttpSecurityConfiguration`](https://github.com/spring-projects/spring-security/blob/7.2.1/config/src/main/java/org/springframework/security/config/annotation/web/configuration/HttpSecurityConfiguration.java#L114-L144). The reference docs only hint at this, in [Hello Web Security Java Configuration](https://docs.spring.io/spring-security/reference/servlet/configuration/java.html#jc-hello-wsca), so we check it ourselves: the chain we print in [Run it](#run-it) shows them all.
 
@@ -501,7 +501,7 @@ class SpringSecurityFilterChainApplicationTests {
 
   @Test
   void publicGreetsTheUserWhoSendsCredentials() throws Exception {
-    mockMvc.perform(get("/api/public").with(httpBasic("user", "password")))
+    mockMvc.perform(get("/api/public").with(httpBasic("user", "p4ssw0rd")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.message").value("Hello user!"));
   }
@@ -516,7 +516,7 @@ class SpringSecurityFilterChainApplicationTests {
 
   @Test
   void meReturnsTheCurrentUser(CapturedOutput output) throws Exception {
-    mockMvc.perform(get("/api/me").with(httpBasic("user", "password")))
+    mockMvc.perform(get("/api/me").with(httpBasic("user", "p4ssw0rd")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.name").value("user"))
         .andExpect(jsonPath("$.authorities", contains("ROLE_USER", "FACTOR_PASSWORD")));
@@ -550,7 +550,7 @@ class SpringSecurityFilterChainApplicationTests {
 
   @Test
   void adminIsForbiddenForAUser(CapturedOutput output) throws Exception {
-    mockMvc.perform(get("/api/admin").with(httpBasic("user", "password")))
+    mockMvc.perform(get("/api/admin").with(httpBasic("user", "p4ssw0rd")))
         .andExpect(status().isForbidden());
 
     assertThat(output).contains("GET /api/admin by user [ROLE_USER, FACTOR_PASSWORD]");
@@ -558,7 +558,7 @@ class SpringSecurityFilterChainApplicationTests {
 
   @Test
   void postWithoutACsrfTokenIsForbidden(CapturedOutput output) throws Exception {
-    mockMvc.perform(post("/api/me").with(httpBasic("user", "password")))
+    mockMvc.perform(post("/api/me").with(httpBasic("user", "p4ssw0rd")))
         .andExpect(status().isForbidden());
 
     assertThat(output).doesNotContain("POST /api/me by");
@@ -614,7 +614,7 @@ class ErrorResponseTests {
   @Test
   void forbiddenHasAJsonBody() {
     client.get().uri("/api/admin")
-        .headers(headers -> headers.setBasicAuth("user", "password"))
+        .headers(headers -> headers.setBasicAuth("user", "p4ssw0rd"))
         .exchange()
         .expectStatus().isForbidden()
         .expectBody()
@@ -680,7 +680,7 @@ The public endpoint greets everyone, and the user when they log in:
 
 ```shell
 curl http://localhost:8080/api/public
-curl -u user:password http://localhost:8080/api/public
+curl -u user:p4ssw0rd http://localhost:8080/api/public
 ```
 
 ```text
@@ -691,7 +691,7 @@ curl -u user:password http://localhost:8080/api/public
 `/api/me` returns the logged-in user, and `/api/admin` greets the admin:
 
 ```shell
-curl -u user:password http://localhost:8080/api/me
+curl -u user:p4ssw0rd http://localhost:8080/api/me
 curl -u admin:s3cr3t http://localhost:8080/api/admin
 ```
 
@@ -731,7 +731,7 @@ Date: Tue, 22 Dec 2026 09:13:27 GMT
 `user` is logged in but has no role `ADMIN`, so `/api/admin` gets a 403:
 
 ```shell
-curl -i -u user:password http://localhost:8080/api/admin
+curl -i -u user:p4ssw0rd http://localhost:8080/api/admin
 ```
 
 ```text

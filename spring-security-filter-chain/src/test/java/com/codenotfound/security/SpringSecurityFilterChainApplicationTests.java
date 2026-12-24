@@ -66,7 +66,7 @@ class SpringSecurityFilterChainApplicationTests {
 
   @Test
   void publicGreetsTheUserWhoSendsCredentials() throws Exception {
-    mockMvc.perform(get("/api/public").with(httpBasic("user", "password")))
+    mockMvc.perform(get("/api/public").with(httpBasic("user", "p4ssw0rd")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.message").value("Hello user!"));
   }
@@ -81,7 +81,7 @@ class SpringSecurityFilterChainApplicationTests {
 
   @Test
   void meReturnsTheCurrentUser(CapturedOutput output) throws Exception {
-    mockMvc.perform(get("/api/me").with(httpBasic("user", "password")))
+    mockMvc.perform(get("/api/me").with(httpBasic("user", "p4ssw0rd")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.name").value("user"))
         .andExpect(jsonPath("$.authorities", contains("ROLE_USER", "FACTOR_PASSWORD")));
@@ -115,7 +115,7 @@ class SpringSecurityFilterChainApplicationTests {
 
   @Test
   void adminIsForbiddenForAUser(CapturedOutput output) throws Exception {
-    mockMvc.perform(get("/api/admin").with(httpBasic("user", "password")))
+    mockMvc.perform(get("/api/admin").with(httpBasic("user", "p4ssw0rd")))
         .andExpect(status().isForbidden());
 
     assertThat(output).contains("GET /api/admin by user [ROLE_USER, FACTOR_PASSWORD]");
@@ -123,7 +123,7 @@ class SpringSecurityFilterChainApplicationTests {
 
   @Test
   void postWithoutACsrfTokenIsForbidden(CapturedOutput output) throws Exception {
-    mockMvc.perform(post("/api/me").with(httpBasic("user", "password")))
+    mockMvc.perform(post("/api/me").with(httpBasic("user", "p4ssw0rd")))
         .andExpect(status().isForbidden());
 
     assertThat(output).doesNotContain("POST /api/me by");

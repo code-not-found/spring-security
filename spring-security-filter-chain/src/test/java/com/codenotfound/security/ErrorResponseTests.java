@@ -33,7 +33,7 @@ class ErrorResponseTests {
   @Test
   void forbiddenHasAJsonBody() {
     client.get().uri("/api/admin")
-        .headers(headers -> headers.setBasicAuth("user", "password"))
+        .headers(headers -> headers.setBasicAuth("user", "p4ssw0rd"))
         .exchange()
         .expectStatus().isForbidden()
         .expectBody()

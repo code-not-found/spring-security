@@ -27,7 +27,7 @@ public class SecurityConfig {
   @Bean
   InMemoryUserDetailsManager userDetailsManager() {
     return new InMemoryUserDetailsManager(
-        User.withUsername("user").password("{noop}password").roles("USER").build(),
+        User.withUsername("user").password("{noop}p4ssw0rd").roles("USER").build(),
         User.withUsername("admin").password("{noop}s3cr3t").roles("ADMIN").build());
   }
 }
