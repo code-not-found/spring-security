@@ -22,20 +22,7 @@ Every request to a Spring web application passes through a chain of servlet filt
 
 The proxy is there because the servlet container manages its filters itself and doesn't know the Spring application context: the proxy is a plain servlet filter that the container can call, and it finds the bean in that context. The `FilterChainProxy` picks the first [`SecurityFilterChain`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-securityfilterchain) that matches the request, and runs its filters one after the other.
 
-The core idea: those security filters ask every request two questions before any controller code runs.
-
-```mermaid
-flowchart TB
-    Request(["request"]) --> Who
-    subgraph Security["Spring Security, in front of the application"]
-        direction TB
-        Who{"Who are you?<br/>authentication"} -- "a user, or anonymous" --> May{"May you do this?<br/>authorization"}
-    end
-    Who -- "wrong password" --> E401["401 Unauthorized"]
-    May -- "no, not logged in" --> E401
-    May -- "yes" --> Controller["Controller<br/>knows the current user"]
-    May -- "no, logged in" --> E403["403 Forbidden"]
-```
+The core idea: those security filters ask every request two questions before any controller code runs: who are you, and may you do this? The [diagram in the hello world example](../spring-security-hello-world/README.md#what-is-spring-security) shows them. There, a visitor who isn't logged in gets a login form. Our API answers with a 401 instead.
 
 Each filter does one job. One reads the username and password from the request, one puts an anonymous user in place when nobody logged in, one checks the rules, and one turns a "no" into a 401 or a 403. The order matters: a filter can only use what the filters before it did.
 
