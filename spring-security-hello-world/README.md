@@ -548,7 +548,7 @@ Maven compiles the code and starts the application on an embedded Tomcat on port
 
  :: Spring Boot ::                (v4.2.1)
 
-2026-12-20T23:04:02.149+01:00  INFO 972 --- [           main] .c.s.SpringSecurityHelloWorldApplication : Starting SpringSecurityHelloWorldApplication using Java 25.0.5.1 with PID 972 (C:\repos\spring-security\spring-security-hello-world\target\classes started by Wim in C:\repos\spring-security\spring-security-hello-world)
+2026-12-20T23:04:02.149+01:00  INFO 972 --- [           main] .c.s.SpringSecurityHelloWorldApplication : Starting SpringSecurityHelloWorldApplication using Java 25.0.5.1 with PID 972 (C:\repos\spring-security\spring-security-hello-world\target\classes started by CodeNotFound in C:\repos\spring-security\spring-security-hello-world)
 2026-12-20T23:04:02.158+01:00  INFO 972 --- [           main] .c.s.SpringSecurityHelloWorldApplication : No active profile set, falling back to 1 default profile: "default"
 2026-12-20T23:04:03.977+01:00  INFO 972 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8080 (http)
 2026-12-20T23:04:05.113+01:00  INFO 972 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'

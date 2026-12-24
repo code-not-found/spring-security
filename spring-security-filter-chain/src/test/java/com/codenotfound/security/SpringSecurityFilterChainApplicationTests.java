@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -118,5 +119,13 @@ class SpringSecurityFilterChainApplicationTests {
         .andExpect(status().isForbidden());
 
     assertThat(output).contains("GET /api/admin by user [ROLE_USER, FACTOR_PASSWORD]");
+  }
+
+  @Test
+  void postWithoutACsrfTokenIsForbidden(CapturedOutput output) throws Exception {
+    mockMvc.perform(post("/api/me").with(httpBasic("user", "password")))
+        .andExpect(status().isForbidden());
+
+    assertThat(output).doesNotContain("POST /api/me by");
   }
 }

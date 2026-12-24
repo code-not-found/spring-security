@@ -11,7 +11,7 @@ A REST API with three endpoints: `/api/public` for everyone, `/api/me` that retu
 * About 15 minutes
 * A favourite text editor or IDE
 * A JDK 25, or a JDK 17 or later if you change the `java.version` property in the `pom.xml`
-* Nothing else: the Maven wrapper downloads Maven, and the test runs without starting a server. To try the API by hand you use `curl`, which comes with Windows 10 and later, macOS and most Linux distributions.
+* Nothing else: the Maven wrapper downloads Maven, and the tests start the server they need. To try the API by hand you use `curl`, which comes with Windows 10 and later, macOS and most Linux distributions.
 
 > [!TIP]
 > Looking for more Spring Security tutorials? See the [overview](../README.md).
@@ -96,6 +96,7 @@ spring-security-filter-chain
     │   └── resources
     │       └── application.yml
     └── test/java/com/codenotfound/security
+        ├── ErrorResponseTests.java
         └── SpringSecurityFilterChainApplicationTests.java
 ```
 
@@ -268,7 +269,7 @@ Spring Boot picks this chain up without any extra wiring. `@SpringBootApplicatio
 
 Every call on `HttpSecurity` adds or configures filters:
 
-* `authorizeHttpRequests(...)` adds the `AuthorizationFilter`, the last filter of the chain. It checks the rules in order: `/api/public` and `/error` are open, `/api/admin` needs the role `ADMIN`, and every other URL needs a logged-in user. `/error` must be open because the servlet container forwards a 401 or a 403 there, and the chain runs again for that forward.
+* `authorizeHttpRequests(...)` adds the `AuthorizationFilter`, the last filter of the chain. It checks the rules in order: `/api/public` and `/error` are open, `/api/admin` needs the role `ADMIN`, and every other URL needs a logged-in user. `/error` is where Spring Boot writes the JSON body of an error response. This is not a redirect: Tomcat forwards the request there inside the server, and the caller gets one response, with the 401 or the 403. `/error` must be open for callers who aren't logged in: the chain runs again for the forward, and without the rule it would say no a second time, which leaves the 401 without its JSON body. A 403 doesn't need the rule: that caller is still logged in during the forward.
 * `httpBasic(...)` adds the `BasicAuthenticationFilter`, which reads the username and password from the `Authorization` header of every request. When nobody is logged in and a rule says no, it answers with a 401 and a `WWW-Authenticate: Basic` header.
 * `addFilterAfter(...)` puts our `CurrentUserLoggingFilter` right after the [`AnonymousAuthenticationFilter`](https://docs.spring.io/spring-security/reference/servlet/authentication/anonymous.html#anonymous-overview). [`addFilterBefore` and `addFilterAt`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#adding-custom-filter) place a filter the same way.
 * The other filters, such as the `CsrfFilter`, the `LogoutFilter` and the `ExceptionTranslationFilter`, are already there when we get `HttpSecurity`: the bean that Spring Security injects into `securityFilterChain(...)` has already called `csrf()`, `logout()`, `exceptionHandling()` and a few more, in [`HttpSecurityConfiguration`](https://github.com/spring-projects/spring-security/blob/7.2.1/config/src/main/java/org/springframework/security/config/annotation/web/configuration/HttpSecurityConfiguration.java#L114-L144). The reference docs only hint at this, in [Hello Web Security Java Configuration](https://docs.spring.io/spring-security/reference/servlet/configuration/java.html#jc-hello-wsca), so we check it ourselves: the chain we print in [Run it](#run-it) shows them all.
@@ -322,7 +323,7 @@ What to notice:
 * It reads the user from the `SecurityContextHolder`. That works anywhere on the thread that handles the request, after the filter that logged the user in: in a filter, a service or a controller.
 * It runs after the `AnonymousAuthenticationFilter`, so `getAuthentication()` is never `null`: a caller who didn't log in is `anonymousUser`, with the authority `ROLE_ANONYMOUS`. A filter in front of the chain, or before `BasicAuthenticationFilter`, would not see the user at all.
 * `filterChain.doFilter(...)` passes the request on to the next filter. A filter that leaves it out ends the request there.
-* It is **not a Spring bean**: `SecurityConfig` creates it with `new`. Spring Boot registers every `Filter` bean with the servlet container as well, after the security chain. When the filter must be a bean, the reference docs show the way out: [a disabled `FilterRegistrationBean`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#_declaring_your_filter_as_a_bean).
+* It is **not a Spring bean**: `SecurityConfig` creates it with `new`. Spring Boot registers every `Filter` bean with the servlet container as well, after the security chain. A plain `Filter` would then run twice for one request: once in the security chain, and once after it. `OncePerRequestFilter` skips that second run, but with `new` there is none to skip. When the filter must be a bean, the reference docs show the way out: [a disabled `FilterRegistrationBean`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#_declaring_your_filter_as_a_bean).
 
 ## Get the Current User
 
@@ -377,7 +378,7 @@ public class ApiController {
 
 ## How it works
 
-What happens when `curl` asks for `/api/me`, with the right password, a wrong one, or none at all:
+What happens when `curl` asks for `/api/me` or `/api/admin`, with the right password, a wrong one, or none at all:
 
 ```mermaid
 %%{init: {"sequence": {"width": 110, "actorMargin": 15}}}%%
@@ -391,11 +392,12 @@ sequenceDiagram
     participant Authz as Authorization<br/>Filter
     participant Api as Api<br/>Controller
 
-    Client->>Chain: GET /api/me,<br/>through the<br/>DelegatingFilterProxy
+    Client->>Chain: GET /api/me<br/>or /api/admin,<br/>through the<br/>DelegatingFilterProxy
     Chain->>Basic: filters 1 to 6,<br/>then filter 7
-    alt wrong password
+    break wrong password
         Basic-->>Client: 401, no other filter runs
-    else right password
+    end
+    alt right password
         Basic->>Basic: store user,<br/>ROLE_USER and<br/>FACTOR_PASSWORD<br/>in the Security<br/>ContextHolder
     else no Authorization header
         Basic->>Basic: nothing to do
@@ -413,19 +415,22 @@ sequenceDiagram
         Authz-->>ETF: Authorization<br/>Denied<br/>Exception
         ETF-->>Client: 403 from the AccessDeniedHandlerImpl
     else the rule is met
-        Authz->>Api: me(authentication)
-        Api-->>Client: 200 with the name and the authorities
+        Authz->>Api: me(...) or<br/>adminGreeting(...)
+        Api-->>Client: 200 with the JSON
     end
 ```
 
-Two filters can say no, and they say it differently:
+Two filters can say no to a `GET` request, and they say it differently:
 
 * **A wrong password** stops the request at the `BasicAuthenticationFilter`, with a 401. The rules don't matter, not even for `/api/public`, and our filter never logs the request.
 * **The rules** say no in the `AuthorizationFilter`, which throws an `AuthorizationDeniedException`. The [`ExceptionTranslationFilter`](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-exceptiontranslationfilter) right before it catches the exception and decides: a caller who isn't logged in gets a 401, a logged-in caller gets a 403.
 
+> [!NOTE]
+> Our API only has `GET` endpoints. A `POST`, `PUT` or `DELETE` would get a 403 from a third filter, the `CsrfFilter`, even with the right password: it wants a CSRF token, and our API doesn't hand one out. If only programs such as `curl` call your API, and no browser, you can switch the protection off with `.csrf(csrf -> csrf.disable())`. If a browser calls it too, keep it on: see [Cross Site Request Forgery](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html).
+
 ## Testing the Security
 
-The test starts the whole application, with MockMvc in front of it instead of a real server. Every request still goes through the real security filter chain, and `httpBasic(...)` sends a real `Authorization` header, so the `BasicAuthenticationFilter` checks the password just as it does for `curl`. The [`OutputCaptureExtension`](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/test/system/OutputCaptureExtension.html) captures the log, so a test can check what our filter logged, or that it logged nothing.
+`SpringSecurityFilterChainApplicationTests` starts the whole application, with MockMvc in front of it instead of a real server. Every request still goes through the real security filter chain, and `httpBasic(...)` sends a real `Authorization` header, so the `BasicAuthenticationFilter` checks the password just as it does for `curl`. The [`OutputCaptureExtension`](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/test/system/OutputCaptureExtension.html) captures the log, so a test can check what our filter logged, or that it logged nothing.
 
 ```java
 package com.codenotfound.security;
@@ -434,6 +439,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -549,6 +555,14 @@ class SpringSecurityFilterChainApplicationTests {
 
     assertThat(output).contains("GET /api/admin by user [ROLE_USER, FACTOR_PASSWORD]");
   }
+
+  @Test
+  void postWithoutACsrfTokenIsForbidden(CapturedOutput output) throws Exception {
+    mockMvc.perform(post("/api/me").with(httpBasic("user", "password")))
+        .andExpect(status().isForbidden());
+
+    assertThat(output).doesNotContain("POST /api/me by");
+  }
 }
 ```
 
@@ -560,8 +574,57 @@ The tests prove each step of the diagram:
 * `meReturnsTheCurrentUser` checks the user and both authorities, and that our filter logged the request exactly once.
 * `meWithoutCredentialsIsUnauthorized` checks the 401 with its `WWW-Authenticate` header, after our filter saw `anonymousUser`.
 * `adminGreetsTheAdmin` and `adminIsForbiddenForAUser` check the role rule: a 200 for `admin`, a 403 for `user`.
+* `postWithoutACsrfTokenIsForbidden` checks that a `POST` gets a 403 even with the right password, and that it never reached our filter: the `CsrfFilter` stopped it first.
 
-MockMvc doesn't forward to `/error`, so the 401 and the 403 have no body in the tests. The running application has one, as Run it shows.
+MockMvc doesn't forward to `/error`, so the 401 and the 403 have no body in these tests. `ErrorResponseTests` checks the body: it starts the application on a real Tomcat, on a free port, and calls it with a [`RestTestClient`](https://docs.spring.io/spring-framework/reference/testing/resttestclient.html):
+
+```java
+package com.codenotfound.security;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.web.servlet.client.RestTestClient;
+
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+class ErrorResponseTests {
+
+  @LocalServerPort
+  private int port;
+
+  private RestTestClient client;
+
+  @BeforeEach
+  void createClient() {
+    client = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+  }
+
+  @Test
+  void unauthorizedHasAJsonBody() {
+    client.get().uri("/api/me")
+        .exchange()
+        .expectStatus().isUnauthorized()
+        .expectBody()
+        .jsonPath("$.error").isEqualTo("Unauthorized")
+        .jsonPath("$.path").isEqualTo("/api/me");
+  }
+
+  @Test
+  void forbiddenHasAJsonBody() {
+    client.get().uri("/api/admin")
+        .headers(headers -> headers.setBasicAuth("user", "password"))
+        .exchange()
+        .expectStatus().isForbidden()
+        .expectBody()
+        .jsonPath("$.error").isEqualTo("Forbidden")
+        .jsonPath("$.path").isEqualTo("/api/admin");
+  }
+}
+```
+
+`unauthorizedHasAJsonBody` fails when you take `/error` out of the rules in `SecurityConfig`. `forbiddenHasAJsonBody` checks the body of the 403.
 
 Run the tests:
 
@@ -569,14 +632,14 @@ Run the tests:
 ./mvnw test
 ```
 
-On Windows, use `mvnw test`. The test output ends like this:
+On Windows, use `mvnw test`. The output ends like this, with the 10 tests of the second class and the total of 12:
 
 ```text
-[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.347 s -- in com.codenotfound.security.SpringSecurityFilterChainApplicationTests
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.672 s -- in com.codenotfound.security.SpringSecurityFilterChainApplicationTests
 [INFO] 
 [INFO] Results:
 [INFO] 
-[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
@@ -603,7 +666,7 @@ Maven compiles the code and starts the application on an embedded Tomcat on port
 
  :: Spring Boot ::                (v4.2.1)
 
-2026-12-22T10:13:22.776+01:00  INFO 14456 --- [           main] c.s.SpringSecurityFilterChainApplication : Starting SpringSecurityFilterChainApplication using Java 25.0.5.1 with PID 14456 (C:\repos\spring-security\spring-security-filter-chain\target\classes started by Wim in C:\repos\spring-security\spring-security-filter-chain)
+2026-12-22T10:13:22.776+01:00  INFO 14456 --- [           main] c.s.SpringSecurityFilterChainApplication : Starting SpringSecurityFilterChainApplication using Java 25.0.5.1 with PID 14456 (C:\repos\spring-security\spring-security-filter-chain\target\classes started by CodeNotFound in C:\repos\spring-security\spring-security-filter-chain)
 2026-12-22T10:13:22.781+01:00  INFO 14456 --- [           main] c.s.SpringSecurityFilterChainApplication : No active profile set, falling back to 1 default profile: "default"
 2026-12-22T10:13:23.899+01:00  INFO 14456 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8080 (http)
 2026-12-22T10:13:24.307+01:00 DEBUG 14456 --- [           main] o.s.s.web.DefaultSecurityFilterChain     : Will secure any request with filters: DisableEncodeUrlFilter, WebAsyncManagerIntegrationFilter, SecurityContextHolderFilter, HeaderWriterFilter, CsrfFilter, LogoutFilter, BasicAuthenticationFilter, RequestCacheAwareFilter, SecurityContextHolderAwareRequestFilter, AnonymousAuthenticationFilter, CurrentUserLoggingFilter, ExceptionTranslationFilter, AuthorizationFilter
