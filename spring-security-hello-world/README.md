@@ -1,8 +1,6 @@
 # Spring Security Hello World Example
 
-This is a hello world example that uses [Spring Security](https://spring.io/projects/spring-security) and [Spring Boot](https://spring.io/projects/spring-boot). A welcome page says "Hello World!" to everyone. An admin page sits behind a login form, and says hello to the logged-in user by name. A single user, defined in the configuration file, can log in.
-
-It is for Java developers who are new to Spring Security, or who know the old XML configuration and want to see how it looks today.
+This example builds a small [Spring Boot](https://spring.io/projects/spring-boot) web application with two pages, and secures it with [Spring Security](https://spring.io/projects/spring-security). The welcome page we create says "Hello World!" to everyone. Our admin page sits behind a login form, and says hello to the logged-in user by name. We define a single user in the configuration file, who can log in.
 
 ## What You Will Build
 
@@ -21,6 +19,18 @@ A small Spring MVC application with a public `/welcome` page that says "Hello Wo
 ## What is Spring Security?
 
 [Spring Security](https://docs.spring.io/spring-security/reference/index.html) is the standard way to secure a Spring application. It works out who the caller is (authentication) and what the caller may do (authorization). In a web application it does this with **a chain of servlet filters in front of your code**: every request passes through the chain before it reaches a controller.
+
+```mermaid
+flowchart TB
+    Browser(["browser"]) -- "every request" --> Who
+    subgraph Security["Spring Security filter chain, in front of your code"]
+        direction TB
+        Who{"Who are you?<br/>authentication"} -- "a user, or anonymous" --> May{"May you do this?<br/>authorization"}
+    end
+    May -- "yes" --> Controller["Controller<br/>returns the page"]
+    May -- "no, not logged in" --> Login["Login form"]
+    May -- "no, logged in" --> E403["403 Forbidden"]
+```
 
 You don't write those filters. You describe the rules, for example "the welcome page is open to everyone, `/admin` needs the role `ADMIN`, every other URL needs a login, and visitors who are not logged in get a login form", and Spring Security builds the chain. Spring Boot adds the plumbing: it registers the chain with the servlet container and creates a user from a few properties.
 
@@ -63,7 +73,7 @@ spring-security-hello-world
 
 We build the project with [Maven](https://maven.apache.org/). Maven reads the `pom.xml` and downloads every dependency it lists, such as Spring Boot and Spring Security, together with the libraries those depend on.
 
-The project contains the Maven wrapper, so there is nothing to install: `./mvnw` (`mvnw` on Windows) downloads Maven 3.10 on first use. It runs with the JDK in `JAVA_HOME` or on the `PATH`.
+The project contains the Maven wrapper, so there is nothing to install: `./mvnw` (`mvnw` on Windows) downloads Maven 3.10 on first use. Maven uses the Java installation in `JAVA_HOME` or on the `PATH`. That must be a JDK: a JRE can run Maven, but it has no compiler to build the project.
 
 > [!NOTE]
 > Spring Boot 4 runs on Java 17 and higher. To build with an older JDK, change the `java.version` property in the `pom.xml`.
@@ -550,7 +560,7 @@ Maven compiles the code and starts the application on an embedded Tomcat on port
 
  :: Spring Boot ::                (v4.2.1)
 
-2026-12-20T23:04:02.149+01:00  INFO 972 --- [           main] .c.s.SpringSecurityHelloWorldApplication : Starting SpringSecurityHelloWorldApplication using Java 25.0.5.1 with PID 972 (C:\repos\spring-security\spring-security-hello-world\target\classes started by Wim in C:\repos\spring-security\spring-security-hello-world)
+2026-12-20T23:04:02.149+01:00  INFO 972 --- [           main] .c.s.SpringSecurityHelloWorldApplication : Starting SpringSecurityHelloWorldApplication using Java 25.0.5.1 with PID 972 (C:\repos\spring-security\spring-security-hello-world\target\classes started by CodeNotFound in C:\repos\spring-security\spring-security-hello-world)
 2026-12-20T23:04:02.158+01:00  INFO 972 --- [           main] .c.s.SpringSecurityHelloWorldApplication : No active profile set, falling back to 1 default profile: "default"
 2026-12-20T23:04:03.977+01:00  INFO 972 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8080 (http)
 2026-12-20T23:04:05.113+01:00  INFO 972 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
@@ -582,5 +592,7 @@ The tests cover what is hard to show in a browser: a user without the role `ADMI
 Stop the application with `Ctrl+C`.
 
 In this tutorial you learned how to secure a Spring Boot web application with Spring Security: a `SecurityFilterChain` bean whose rules open the welcome page, restrict the admin page to the role `ADMIN` and require a login for everything else, form login and logout, a user defined in `application.yml`, and a test that checks the public page, the login, the role and the logout.
+
+Next, follow one request through the filters Spring Security builds from these rules, in the [Spring Security Filter Chain Example](../spring-security-filter-chain/README.md).
 
 If you have a question or something is unclear, [open an issue or start a discussion](https://github.com/code-not-found/spring-security/issues).

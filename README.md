@@ -27,6 +27,7 @@ _Would you like to see another tutorial? [Open an issue](https://github.com/code
 | Tutorial | What you will learn |
 | --- | --- |
 | [Spring Security Hello World Example](spring-security-hello-world/README.md) | Secure a web app with a `SecurityFilterChain`: a public page, an admin page for the role `ADMIN`, and form login and logout, tested with `MockMvc` |
+| [Spring Security Filter Chain Example](spring-security-filter-chain/README.md) | Follow one request through the filter chain of a REST API: print the chain, see which filter sends the 401 or the 403, add a filter of your own, and get the current user |
 
 ## Requirements
 
