@@ -1,5 +1,7 @@
 # Spring Security Hello World Example
 
+_This tutorial is also on [codenotfound.com](https://codenotfound.com/blog/spring-security-hello-world/)._
+
 This example builds a small [Spring Boot](https://spring.io/projects/spring-boot) web application with two pages, and secures it with [Spring Security](https://spring.io/projects/spring-security). The welcome page we create says "Hello World!" to everyone. Our admin page sits behind a login form, and says hello to the logged-in user by name. We define a single user in the configuration file, who can log in.
 
 ## What You Will Build
@@ -8,7 +10,7 @@ A small Spring MVC application with a public `/welcome` page that says "Hello Wo
 
 ## What You Need
 
-* About 15 minutes
+* About 14 minutes to read
 * A favourite text editor or IDE
 * A JDK 25, or a JDK 17 or later if you change the `java.version` property in the `pom.xml`
 * Nothing else: the Maven wrapper downloads Maven, and the test runs without starting a server
