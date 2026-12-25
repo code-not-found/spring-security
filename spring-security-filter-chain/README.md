@@ -1,5 +1,7 @@
 # Spring Security Filter Chain Example
 
+_This tutorial is also on [codenotfound.com](https://codenotfound.com/blog/spring-security-filter-chain/)._
+
 This example builds a [Spring Boot](https://spring.io/projects/spring-boot) REST API and follows one request through the API's servlet filters to the controller. [Spring Security](https://spring.io/projects/spring-security) hooks its own security filter chain into those filters. The example prints the security filters that our application runs, shows which filter turns a request away with a 401 or a 403, and adds a filter of our own that logs who is calling.
 
 ## What You Will Build
@@ -8,7 +10,7 @@ A REST API with three endpoints: `/api/public` for everyone, `/api/me` that retu
 
 ## What You Need
 
-* About 15 minutes
+* About 22 minutes to read
 * A favourite text editor or IDE
 * A JDK 25, or a JDK 17 or later if you change the `java.version` property in the `pom.xml`
 * Nothing else: the Maven wrapper downloads Maven, and the tests start the server they need. To try the API by hand you use `curl`, which comes with Windows 10 and later, macOS and most Linux distributions.

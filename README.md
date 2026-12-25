@@ -6,6 +6,8 @@
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=code-not-found_spring-security&metric=coverage)](https://sonarcloud.io/summary/new_code?id=code-not-found_spring-security)
 [![MIT licensed](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
+_These tutorials are also on [codenotfound.com](https://codenotfound.com/topics/spring-security/)._
+
 Hands-on tutorials that get you up and running with [Spring Security](https://spring.io/projects/spring-security) in record time.
 
 Every tutorial is a **self-contained Maven project** with a detailed explanation, working source code and tests that prove it works. Each tutorial's `README.md` sits right next to the code and walks you through it step by step. It includes a **Run it** section that shows you how to start the application and try it yourself. All tutorials use **Spring Boot 4.2** and **Java 25**.
